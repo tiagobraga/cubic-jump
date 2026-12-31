@@ -1,0 +1,716 @@
+/* ============================================================================
+ * ESTILO BAUHAUS + PIXEL ART — CUBIC JUMP
+ * Responsivo para computadores, tablets e celulares (Webapp/PWA)
+ * ============================================================================ */
+
+:root {
+  --creme: #f5efe0;
+  --papel: #fffaf0;
+  --escuro: #141926;
+  --ardosia: #242c3d;
+  --vermelho: #d93829;
+  --amarelo: #f0b917;
+  --verde: #3e9b4f;
+  --azul: #1d5ea8;
+  --sombra: 4px 4px 0 #141926;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  background-color: var(--escuro);
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(217, 56, 41, 0.14) 0 180px, transparent 181px),
+    radial-gradient(circle at 88% 82%, rgba(29, 94, 168, 0.16) 0 220px, transparent 221px);
+  color: var(--escuro);
+  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  overflow-x: hidden;
+  user-select: none;
+}
+
+img {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.oculto {
+  display: none !important;
+}
+
+#app {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* --- Barra superior --- */
+.topo-barra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--creme);
+  border-bottom: 4px solid var(--escuro);
+  z-index: 20;
+}
+
+.topo-titulo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: "Courier New", monospace;
+  font-size: 1.05rem;
+  letter-spacing: 1px;
+}
+
+.ponto {
+  width: 10px;
+  height: 10px;
+  display: inline-block;
+  border: 2px solid var(--escuro);
+}
+.ponto.vermelho { background: var(--vermelho); }
+.ponto.amarelo { background: var(--amarelo); }
+.ponto.verde { background: var(--verde); }
+.ponto.azul { background: var(--azul); }
+
+.topo-acoes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  background: var(--papel);
+  color: var(--escuro);
+  border: 3px solid var(--escuro);
+  box-shadow: 2px 2px 0 var(--escuro);
+  font-family: "Courier New", monospace;
+  font-weight: 700;
+  font-size: 0.85rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.btn-mini:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.btn-mini.btn-amarelo { background: var(--amarelo); }
+.btn-mini.btn-perigo { background: var(--vermelho); color: #fff; }
+
+/* --- Controle de telas --- */
+.tela {
+  display: none;
+  flex: 1;
+  width: 100%;
+  padding: 16px;
+  align-items: center;
+  justify-content: center;
+}
+
+.tela.ativa {
+  display: flex;
+}
+
+/* --- Tela inicial (Capa + Menu) --- */
+.cartao-capa {
+  width: 100%;
+  max-width: 920px;
+  background: var(--creme);
+  border: 4px solid var(--escuro);
+  box-shadow: 8px 8px 0 #090c14;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+}
+
+.capa-visual {
+  position: relative;
+  background: var(--escuro);
+  border-right: 4px solid var(--escuro);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.img-capa {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.capa-selo {
+  position: absolute;
+  bottom: 14px;
+  left: 14px;
+  right: 14px;
+  background: rgba(20, 25, 38, 0.9);
+  border: 3px solid var(--creme);
+  padding: 10px 14px;
+  text-align: center;
+  color: var(--creme);
+}
+
+.titulo-pixel {
+  margin: 0;
+  font-family: "Courier New", monospace;
+  font-size: clamp(1.7rem, 3.6vw, 2.5rem);
+  letter-spacing: 3px;
+  color: var(--amarelo);
+  text-shadow: 3px 3px 0 var(--vermelho);
+}
+
+.subtitulo-pixel {
+  margin: 4px 0 0;
+  font-size: 0.88rem;
+  color: var(--creme);
+}
+
+.painel-menu {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.resumo-sessao {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.chip-info {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--papel);
+  border: 3px solid var(--escuro);
+  padding: 8px 10px;
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+.sprite-mini {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.campo-apelido {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.campo-apelido input {
+  padding: 10px 12px;
+  font-size: 1rem;
+  font-family: "Courier New", monospace;
+  font-weight: 700;
+  border: 3px solid var(--escuro);
+  background: var(--papel);
+  color: var(--escuro);
+}
+
+.botoes-modo {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.btn-bauhaus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 13px 18px;
+  border: 4px solid var(--escuro);
+  box-shadow: var(--sombra);
+  font-family: "Courier New", monospace;
+  font-size: 1.05rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  color: #fff;
+  transition: transform 0.08s ease;
+}
+
+.btn-bauhaus:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.btn-bauhaus:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0 var(--escuro);
+}
+
+.btn-bauhaus:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-vermelho { background: var(--vermelho); }
+.btn-azul { background: var(--azul); }
+.btn-verde { background: var(--verde); }
+.btn-amarelo { background: var(--amarelo); color: var(--escuro); }
+.btn-escuro { background: var(--ardosia); }
+.btn-pequeno { padding: 10px 14px; font-size: 0.9rem; }
+
+.dicas-controles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+  background: rgba(20, 25, 38, 0.08);
+  padding: 8px 10px;
+  border-left: 4px solid var(--azul);
+}
+
+/* --- Modais Bauhaus (Espera, Entre Fases, Game Over, Vitória Final) --- */
+.modal-bauhaus {
+  width: 100%;
+  max-width: 560px;
+  background: var(--creme);
+  border: 4px solid var(--escuro);
+  box-shadow: 8px 8px 0 #090c14;
+  padding: 22px;
+  text-align: center;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.modal-largo {
+  max-width: 720px;
+}
+
+.faixa-bauhaus {
+  height: 10px;
+  margin: -22px -22px 6px;
+  background: linear-gradient(
+    90deg,
+    var(--vermelho) 0 25%,
+    var(--amarelo) 25% 50%,
+    var(--verde) 50% 75%,
+    var(--azul) 75% 100%
+  );
+  border-bottom: 4px solid var(--escuro);
+}
+
+.modal-bauhaus h2 {
+  margin: 0;
+  font-family: "Courier New", monospace;
+  font-size: 1.45rem;
+}
+
+.modal-bauhaus p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.sprite-grande {
+  width: 76px;
+  height: 76px;
+  margin: 0 auto;
+}
+
+/* --- Sala de espera / Convite --- */
+.bloco-convite {
+  background: var(--papel);
+  border: 3px solid var(--escuro);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.codigo-sala {
+  font-family: "Courier New", monospace;
+  font-size: 1.25rem;
+  letter-spacing: 2px;
+}
+
+.linha-link {
+  display: flex;
+  gap: 8px;
+}
+
+.linha-link input {
+  flex: 1;
+  padding: 8px;
+  border: 3px solid var(--escuro);
+  font-family: "Courier New", monospace;
+  font-size: 0.85rem;
+  background: #fff;
+}
+
+.feedback-ok {
+  color: var(--verde);
+  font-weight: 700;
+  min-height: 1em;
+}
+
+.texto-erro {
+  background: #ffe0dd;
+  border: 3px solid var(--vermelho);
+  color: #8a160c;
+  padding: 8px 10px;
+  font-weight: 700;
+}
+
+.loader-cubos,
+.festa-quatro-cubos {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  padding: 8px 0;
+}
+
+.sprite-salto,
+.sprite-festa {
+  width: 56px;
+  height: 56px;
+  animation: pular-festa 0.7s infinite alternate ease-in-out;
+}
+
+.sprite-festa {
+  width: 74px;
+  height: 74px;
+}
+
+.d2 { animation-delay: 0.14s; }
+.d3 { animation-delay: 0.28s; }
+.d4 { animation-delay: 0.42s; }
+
+@keyframes pular-festa {
+  from { transform: translateY(0); }
+  to { transform: translateY(-14px); }
+}
+
+/* --- Tela de Jogo (Canvas + HUD + Mobile) --- */
+#tela-jogo {
+  flex-direction: column;
+  padding: 8px 12px 12px;
+  gap: 8px;
+}
+
+.hud-jogo {
+  width: 100%;
+  max-width: 1020px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: var(--creme);
+  border: 4px solid var(--escuro);
+  padding: 6px 12px;
+}
+
+.hud-esquerda,
+.hud-direita {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.badge-hud {
+  background: var(--escuro);
+  color: var(--amarelo);
+  padding: 4px 10px;
+  font-family: "Courier New", monospace;
+  font-weight: 800;
+}
+
+.nome-fase-hud {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.hud-placar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--azul);
+  color: #fff;
+  padding: 4px 12px;
+  border: 3px solid var(--escuro);
+  font-family: "Courier New", monospace;
+}
+
+.hud-vidas {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hud-vidas img {
+  width: 26px;
+  height: 26px;
+}
+
+.hud-vidas img.perdida {
+  opacity: 0.22;
+  filter: grayscale(1);
+}
+
+.hud-moedas {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: "Courier New", monospace;
+  font-size: 1.05rem;
+  background: var(--papel);
+  border: 2px solid var(--escuro);
+  padding: 3px 8px;
+}
+
+.palco-canvas {
+  position: relative;
+  width: 100%;
+  max-width: 1020px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  touch-action: none;
+}
+
+#canvas-jogo {
+  width: 100%;
+  max-height: 70dvh;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  border: 4px solid var(--creme);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  background: #141926;
+  image-rendering: pixelated;
+}
+
+/* Botões touch grandes para celular e tablet */
+.controles-mobile {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  max-width: 760px;
+}
+
+.btn-touch {
+  flex: 1;
+  min-height: 62px;
+  border: 4px solid var(--escuro);
+  box-shadow: var(--sombra);
+  font-family: "Courier New", monospace;
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: #fff;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.btn-touch-agachar { background: var(--azul); }
+.btn-touch-pular { background: var(--vermelho); }
+
+.btn-touch:active,
+.btn-touch.ativo {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0 var(--escuro);
+  filter: brightness(1.12);
+}
+
+/* --- Entre fases & Loja de cores --- */
+.cabecalho-comemoracao {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  text-align: left;
+}
+
+.banner-placar {
+  background: var(--escuro);
+  color: var(--creme);
+  padding: 10px 14px;
+  border: 3px solid var(--amarelo);
+  font-family: "Courier New", monospace;
+  font-weight: 700;
+}
+
+.aviso-pronto {
+  background: var(--amarelo);
+  color: var(--escuro);
+  border: 3px solid var(--escuro);
+  padding: 10px 12px;
+  font-weight: 800;
+  animation: pulsar 1s infinite alternate;
+}
+
+@keyframes pulsar {
+  from { transform: scale(1); }
+  to { transform: scale(1.02); }
+}
+
+.barra-moedas-loja {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: var(--papel);
+  border: 3px solid var(--escuro);
+  padding: 8px 12px;
+}
+
+.grade-loja {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.card-cor {
+  background: var(--papel);
+  border: 3px solid var(--escuro);
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: transform 0.08s ease;
+}
+
+.card-cor:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.card-cor.ativa {
+  background: #fff3c4;
+  box-shadow: 0 0 0 3px var(--amarelo) inset;
+}
+
+.card-cor:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.card-cor img {
+  width: 52px;
+  height: 52px;
+}
+
+.card-cor .cor-nome {
+  font-weight: 800;
+  font-family: "Courier New", monospace;
+}
+
+.card-cor .cor-preco {
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border: 2px solid var(--escuro);
+  background: var(--creme);
+}
+
+.mensagem-loja {
+  min-height: 1.3em;
+  font-weight: 700;
+  color: var(--azul);
+}
+
+.acoes-rodape {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.dica-manter {
+  background: var(--papel);
+  border: 3px solid var(--escuro);
+  padding: 10px;
+}
+
+/* --- Toast --- */
+.toast {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--escuro);
+  color: var(--amarelo);
+  border: 3px solid var(--amarelo);
+  padding: 10px 18px;
+  font-family: "Courier New", monospace;
+  font-weight: 700;
+  z-index: 99;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
+}
+
+/* --- Responsividade para celular --- */
+@media (max-width: 780px) {
+  .cartao-capa {
+    grid-template-columns: 1fr;
+  }
+  .capa-visual {
+    border-right: none;
+    border-bottom: 4px solid var(--escuro);
+    max-height: 240px;
+  }
+  .grade-loja {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .cabecalho-comemoracao {
+    flex-direction: column;
+    text-align: center;
+  }
+  .nome-fase-hud {
+    display: none;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .topo-barra {
+    padding: 4px 10px;
+  }
+  #tela-jogo {
+    padding: 4px 8px;
+    gap: 4px;
+  }
+  .hud-jogo {
+    padding: 4px 8px;
+    font-size: 0.85rem;
+  }
+  #canvas-jogo {
+    max-height: 62dvh;
+  }
+  .btn-touch {
+    min-height: 48px;
+    font-size: 1rem;
+  }
+}

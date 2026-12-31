@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#D93829" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Cubic Jump — Arcade Daniel</title>
+  <link rel="icon" type="image/png" href="./assets/favicon.png" />
+  <link rel="apple-touch-icon" href="./assets/icone-192.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./estilo.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- ================================================================ -->
+    <!-- BARRA SUPERIOR FIXA (VOLTAR AO ARCADE + SOM + STATUS)           -->
+    <!-- ================================================================ -->
+    <header class="topo-barra">
+      <a class="btn-mini btn-arcade" href="/">← Arcade Daniel</a>
+      <div class="topo-titulo">
+        <span class="ponto vermelho"></span>
+        <span class="ponto amarelo"></span>
+        <span class="ponto verde"></span>
+        <span class="ponto azul"></span>
+        <strong>CUBIC JUMP</strong>
+      </div>
+      <div class="topo-acoes">
+        <button id="btn-instalar" class="btn-mini btn-amarelo oculto" type="button">📲 Instalar App</button>
+        <button id="btn-som" class="btn-mini" type="button" aria-label="Ligar ou desligar som">🔊 Som</button>
+      </div>
+    </header>
+
+    <!-- ================================================================ -->
+    <!-- TELA 1: INÍCIO / CAPA DO JOGO                                    -->
+    <!-- ================================================================ -->
+    <main id="tela-inicio" class="tela ativa">
+      <section class="cartao-capa">
+        <div class="capa-visual">
+          <img src="./assets/capa.jpg" alt="Capa do jogo Cubic Jump em pixel art" class="img-capa" />
+          <div class="capa-selo">
+            <h1 class="titulo-pixel">CUBIC JUMP</h1>
+            <p class="subtitulo-pixel">10 Fases • Estilo Bauhaus • 1P ou 2P Online</p>
+          </div>
+        </div>
+
+        <div class="painel-menu">
+          <div class="resumo-sessao">
+            <div class="chip-info">
+              <img id="preview-cubo-menu" src="./assets/sprites/cubo_vermelho_correr1.png" alt="Seu cubo" class="sprite-mini" />
+              <span id="texto-cor-menu">Vermelho</span>
+            </div>
+            <div class="chip-info">
+              <img src="./assets/sprites/moeda_1.png" alt="Moedas" class="sprite-mini" />
+              <span><strong id="moedas-menu">0</strong> moedas</span>
+            </div>
+          </div>
+
+          <label class="campo-apelido" for="input-apelido">
+            <span>Seu apelido (opcional, até 10 letras):</span>
+            <input
+              id="input-apelido"
+              type="text"
+              maxlength="10"
+              placeholder="Ex: Daniel"
+              autocomplete="off"
+            />
+          </label>
+
+          <div class="botoes-modo">
+            <button id="btn-jogar-solo" class="btn-bauhaus btn-vermelho" type="button">
+              ▶ Jogar Sozinho
+            </button>
+            <button id="btn-jogar-aleatorio" class="btn-bauhaus btn-azul" type="button">
+              🌐 Online Aleatório (2P)
+            </button>
+            <button id="btn-criar-sala" class="btn-bauhaus btn-amarelo" type="button">
+              🔗 Criar Sala para Amigo
+            </button>
+          </div>
+
+          <div class="dicas-controles">
+            <span><strong>PC:</strong> ↑ / W = Pular • ↓ / S = Agachar</span>
+            <span><strong>Celular:</strong> Botões na tela ou arraste ↑ / ↓</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ================================================================ -->
+    <!-- TELA 2: SALA DE ESPERA ONLINE (FILA ALEATÓRIA OU CONVITE)        -->
+    <!-- ================================================================ -->
+    <section id="tela-espera" class="tela">
+      <div class="modal-bauhaus">
+        <div class="faixa-bauhaus"></div>
+        <h2 id="titulo-espera">Procurando adversário...</h2>
+        <p id="descricao-espera">Aguardando outro jogador entrar na corrida!</p>
+
+        <div id="bloco-convite" class="bloco-convite oculto">
+          <div class="codigo-sala">Sala: <strong id="texto-codigo-sala">----</strong></div>
+          <div class="linha-link">
+            <input id="input-link-sala" type="text" readonly />
+            <button id="btn-copiar-link" class="btn-bauhaus btn-verde btn-pequeno" type="button">Copiar Link</button>
+          </div>
+          <small id="feedback-copia" class="feedback-ok"></small>
+        </div>
+
+        <div class="loader-cubos" aria-hidden="true">
+          <img src="./assets/sprites/cubo_vermelho_pular.png" class="sprite-salto" alt="" />
+          <img src="./assets/sprites/cubo_amarelo_pular.png" class="sprite-salto d2" alt="" />
+          <img src="./assets/sprites/cubo_verde_pular.png" class="sprite-salto d3" alt="" />
+          <img src="./assets/sprites/cubo_azul_pular.png" class="sprite-salto d4" alt="" />
+        </div>
+
+        <p id="erro-espera" class="texto-erro oculto"></p>
+
+        <button id="btn-cancelar-espera" class="btn-bauhaus btn-escuro" type="button">
+          Cancelar e Voltar
+        </button>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- TELA 3: JOGO ATIVO (CANVAS + HUD + CONTROLES TOUCH)              -->
+    <!-- ================================================================ -->
+    <section id="tela-jogo" class="tela">
+      <div class="hud-jogo">
+        <div class="hud-esquerda">
+          <span id="hud-fase" class="badge-hud">Fase 1/10</span>
+          <span id="hud-nome-fase" class="nome-fase-hud">Manhã Bauhaus</span>
+        </div>
+
+        <div id="hud-placar-2p" class="hud-placar oculto">
+          <span id="placar-voce-nome">Você</span>
+          <strong id="placar-voce-pts">0</strong>
+          <span>×</span>
+          <strong id="placar-adv-pts">0</strong>
+          <span id="placar-adv-nome">2P</span>
+        </div>
+
+        <div class="hud-direita">
+          <div id="hud-vidas" class="hud-vidas" aria-label="Vidas restantes"></div>
+          <div class="hud-moedas">
+            <img src="./assets/sprites/moeda_1.png" alt="Moedas" class="sprite-mini" />
+            <strong id="hud-moedas-valor">0</strong>
+          </div>
+          <button id="btn-sair-partida" class="btn-mini btn-perigo" type="button" title="Sair para o menu">✖</button>
+        </div>
+      </div>
+
+      <div id="palco-canvas" class="palco-canvas">
+        <canvas id="canvas-jogo" width="960" height="540"></canvas>
+
+        <!-- Controles grandes para celular/tablet (também funcionam por clique!) -->
+        <div id="controles-mobile" class="controles-mobile">
+          <button id="btn-touch-agachar" class="btn-touch btn-touch-agachar" type="button">
+            ⬇ AGACHAR
+          </button>
+          <button id="btn-touch-pular" class="btn-touch btn-touch-pular" type="button">
+            ⬆ PULAR
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- TELA 4: COMEMORAÇÃO ENTRE FASES + LOJA DE CORES (PAUSA)          -->
+    <!-- ================================================================ -->
+    <section id="tela-entre-fases" class="tela">
+      <div class="modal-bauhaus modal-largo">
+        <div class="faixa-bauhaus"></div>
+        <div class="cabecalho-comemoracao">
+          <img id="sprite-comemoracao" src="./assets/sprites/cubo_vermelho_feliz.png" alt="Personagem comemorando" class="sprite-grande" />
+          <div>
+            <h2 id="titulo-fase-concluida">Fase 1 Concluída! 🎉</h2>
+            <p id="subtitulo-fase-concluida">Você chegou ao final! Aproveite para descansar ou trocar de cor.</p>
+          </div>
+        </div>
+
+        <div id="banner-placar-fase" class="banner-placar oculto"></div>
+        <div id="aviso-adversario-pronto" class="aviso-pronto oculto">
+          ⚡ Seu adversário já clicou e está esperando você para a próxima fase!
+        </div>
+
+        <div class="barra-moedas-loja">
+          <img src="./assets/sprites/moeda_1.png" alt="Moeda" class="sprite-mini" />
+          <span>Suas moedas: <strong id="moedas-loja">0</strong></span>
+          <small>(Trocar de cor gasta as moedas; o Vermelho é sempre gratuito)</small>
+        </div>
+
+        <div id="grade-loja" class="grade-loja"></div>
+        <p id="mensagem-loja" class="mensagem-loja"></p>
+
+        <div class="acoes-rodape">
+          <button id="btn-proxima-fase" class="btn-bauhaus btn-verde" type="button">
+            Iniciar Fase 2 →
+          </button>
+          <button id="btn-menu-entre-fases" class="btn-bauhaus btn-escuro btn-pequeno" type="button">
+            Menu Inicial
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- TELA 5: GAME OVER (MODO 1 JOGADOR)                               -->
+    <!-- ================================================================ -->
+    <section id="tela-gameover" class="tela">
+      <div class="modal-bauhaus">
+        <div class="faixa-bauhaus"></div>
+        <img id="sprite-gameover" src="./assets/sprites/cubo_vermelho_dano.png" alt="Personagem" class="sprite-grande" />
+        <h2>Fim de Jogo! 🔥</h2>
+        <p id="texto-gameover">Você perdeu as 3 vidas na Fase 1.</p>
+        <p class="dica-manter">
+          Ao recomeçar, você volta para a <strong>Fase 1</strong>, mas mantém suas
+          <strong><span id="gameover-moedas">0</span> moedas</strong> e sua cor atual!
+        </p>
+        <div class="acoes-rodape">
+          <button id="btn-recomecar" class="btn-bauhaus btn-vermelho" type="button">
+            ↻ Recomeçar da Fase 1
+          </button>
+          <button id="btn-menu-gameover" class="btn-bauhaus btn-escuro" type="button">
+            Menu Inicial
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- TELA 6: FINAL DO JOGO (AS 4 PERSONAGENS PARABENIZANDO!)          -->
+    <!-- ================================================================ -->
+    <section id="tela-vitoria-final" class="tela">
+      <div class="modal-bauhaus modal-largo">
+        <div class="faixa-bauhaus"></div>
+        <div class="festa-quatro-cubos">
+          <img src="./assets/sprites/cubo_vermelho_feliz.png" alt="Cubo Vermelho feliz" class="sprite-festa" />
+          <img src="./assets/sprites/cubo_amarelo_feliz.png" alt="Cubo Amarelo feliz" class="sprite-festa d2" />
+          <img src="./assets/sprites/cubo_verde_feliz.png" alt="Cubo Verde feliz" class="sprite-festa d3" />
+          <img src="./assets/sprites/cubo_azul_feliz.png" alt="Cubo Azul feliz" class="sprite-festa d4" />
+        </div>
+        <h2 id="titulo-vitoria-final">PARABÉNS! VOCÊ ZEROU O CUBIC JUMP! 🏆</h2>
+        <p id="texto-vitoria-final">
+          Todas as 4 personagens estão comemorando! Você venceu todas as 10 fases!
+        </p>
+        <div id="placar-final-2p" class="banner-placar oculto"></div>
+
+        <div class="acoes-rodape">
+          <button id="btn-jogar-novamente-final" class="btn-bauhaus btn-amarelo" type="button">
+            🎮 Jogar de Novo
+          </button>
+          <a class="btn-bauhaus btn-azul" href="/">🕹️ Voltar ao Arcade Daniel</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Notificação rápida (toast) -->
+    <div id="toast" class="toast oculto" role="status" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="/matomo.js"></script>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

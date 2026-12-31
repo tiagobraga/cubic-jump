@@ -1,0 +1,248 @@
+/* ============================================================================
+ * ESTILO DO PORTAL "ARCADE DANIEL" (danielcb.curio.ia.br)
+ * ============================================================================ */
+
+:root {
+  --creme: #f5efe0;
+  --papel: #fffaf0;
+  --escuro: #141926;
+  --vermelho: #d93829;
+  --amarelo: #f0b917;
+  --verde: #3e9b4f;
+  --azul: #1d5ea8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--escuro);
+  background-image:
+    radial-gradient(circle at 10% 20%, rgba(240, 185, 23, 0.12) 0 180px, transparent 181px),
+    radial-gradient(circle at 90% 75%, rgba(62, 155, 79, 0.12) 0 220px, transparent 221px);
+  color: var(--creme);
+  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+}
+
+img {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.faixa-bauhaus-portal {
+  height: 12px;
+  background: linear-gradient(
+    90deg,
+    var(--vermelho) 0 25%,
+    var(--amarelo) 25% 50%,
+    var(--verde) 50% 75%,
+    var(--azul) 75% 100%
+  );
+  border-bottom: 4px solid #090c14;
+}
+
+.portal-topo {
+  background: var(--creme);
+  color: var(--escuro);
+  border-bottom: 5px solid #090c14;
+}
+
+.portal-topo-conteudo {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 22px 20px;
+}
+
+.marca-arcade {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bloco {
+  width: 16px;
+  height: 16px;
+  border: 3px solid var(--escuro);
+  display: inline-block;
+}
+.b-vermelho { background: var(--vermelho); }
+.b-amarelo { background: var(--amarelo); }
+.b-verde { background: var(--verde); }
+.b-azul { background: var(--azul); }
+
+.marca-arcade h1 {
+  margin: 0 0 0 6px;
+  font-family: "Courier New", monospace;
+  font-size: clamp(1.7rem, 4vw, 2.5rem);
+  letter-spacing: 3px;
+}
+
+.portal-slogan {
+  margin: 8px 0 0;
+  font-size: 1.05rem;
+}
+
+.portal-conteudo {
+  flex: 1;
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 28px 20px 44px;
+}
+
+.cabecalho-secao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+
+.cabecalho-secao h2 {
+  margin: 0;
+  font-family: "Courier New", monospace;
+  font-size: 1.35rem;
+}
+
+.etiqueta-dominio {
+  background: var(--amarelo);
+  color: var(--escuro);
+  padding: 4px 10px;
+  border: 3px solid #090c14;
+  font-family: "Courier New", monospace;
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+
+.grade-jogos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 22px;
+}
+
+.card-jogo {
+  background: var(--creme);
+  color: var(--escuro);
+  border: 4px solid #090c14;
+  box-shadow: 7px 7px 0 #090c14;
+  display: flex;
+  flex-direction: column;
+  text-decoration: none;
+  overflow: hidden;
+  transition: transform 0.1s ease;
+}
+
+.card-jogo.disponivel:hover {
+  transform: translate(-3px, -3px);
+  box-shadow: 10px 10px 0 #090c14;
+}
+
+.card-jogo.em-breve {
+  opacity: 0.72;
+  background: #232a3b;
+  color: var(--creme);
+  border-style: dashed;
+  border-color: rgba(245, 239, 224, 0.35);
+  box-shadow: none;
+}
+
+.card-topo-icone {
+  position: relative;
+  height: 175px;
+  background: var(--escuro);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-bottom: 4px solid #090c14;
+}
+
+.card-capa-fundo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.card-icone-flutuante {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  width: 64px;
+  height: 64px;
+  border: 3px solid var(--creme);
+  box-shadow: 3px 3px 0 #090c14;
+}
+
+.card-corpo {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.card-titulo-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.card-corpo h3 {
+  margin: 0;
+  font-family: "Courier New", monospace;
+  font-size: 1.3rem;
+}
+
+.tag-status {
+  padding: 3px 8px;
+  font-family: "Courier New", monospace;
+  font-size: 0.76rem;
+  font-weight: 800;
+  border: 2px solid #090c14;
+  background: var(--verde);
+  color: #fff;
+}
+
+.tag-status.breve {
+  background: var(--amarelo);
+  color: var(--escuro);
+}
+
+.card-corpo p {
+  margin: 0;
+  line-height: 1.45;
+  font-size: 0.95rem;
+  flex: 1;
+}
+
+.btn-jogar-card {
+  display: inline-block;
+  text-align: center;
+  padding: 11px 14px;
+  background: var(--vermelho);
+  color: #fff;
+  border: 3px solid #090c14;
+  box-shadow: 3px 3px 0 #090c14;
+  font-family: "Courier New", monospace;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.icone-em-breve {
+  font-size: 3rem;
+}
+
+.portal-rodape {
+  text-align: center;
+  padding: 16px;
+  font-size: 0.88rem;
+  color: rgba(245, 239, 224, 0.75);
+  border-top: 2px solid rgba(245, 239, 224, 0.14);
+}
