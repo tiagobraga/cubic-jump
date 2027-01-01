@@ -71,6 +71,12 @@ export class MotorCubicJump {
     this.adversario = null;
     this.bot = null;
     this.acumuladorSync = 0;
+    this.inicioServidorMs = null;
+    this.largadaLiberada = true;
+    this.tempoEsperaLargada = 0;
+    this.obterRelogioServidorMs = null;
+    this.obterLatenciaMs = null;
+    this.ultimoAgachadoEnviado = false;
   }
 
   _criarEstadoJogador() {
@@ -104,6 +110,9 @@ export class MotorCubicJump {
     modoMultiplayer = false,
     adversarioInicial = null,
     bot = null,
+    inicioServidorMs = null,
+    obterRelogioServidorMs = null,
+    obterLatenciaMs = null,
   }) {
     this.parar();
     this.mapa = mapa;
@@ -119,6 +128,15 @@ export class MotorCubicJump {
     this.particulas = [];
     this.textosFlutuantes = [];
     this.jogador = this._criarEstadoJogador();
+    this.acumuladorSync = 0;
+    this.ultimoAgachadoEnviado = false;
+
+    // Largada sincronizada pelo relógio do servidor no modo 2P online
+    this.obterRelogioServidorMs = obterRelogioServidorMs;
+    this.obterLatenciaMs = obterLatenciaMs;
+    this.inicioServidorMs = modoMultiplayer && !bot ? inicioServidorMs : null;
+    this.tempoEsperaLargada = 0;
+    this.largadaLiberada = this.inicioServidorMs === null;
 
     this.controles.pularPressionado = false;
     this.controles.agacharSegurado = false;
@@ -130,6 +148,7 @@ export class MotorCubicJump {
       this.adversario = {
         xMundo: 0,
         xAlvo: 0,
+        vx: mapa?.fase?.velocidade || 300,
         baseY: TELA.Y_CHAO,
         baseYAlvo: TELA.Y_CHAO,
         agachado: false,
@@ -139,6 +158,7 @@ export class MotorCubicJump {
         dano: false,
         recuo: false,
         finalizado: false,
+        recebeuSync: false,
       };
     } else {
       this.adversario = null;
@@ -194,7 +214,9 @@ export class MotorCubicJump {
   }
 
   /**
-   * Atualiza o estado recebido da rede sobre o adversário (modo 2P).
+   * Atualiza o estado recebido da rede sobre o adversário (modo 2P),
+   * compensando a latência da rede (dead reckoning) para os dois jogadores
+   * enxergarem exatamente quem está na frente!
    */
   atualizarAdversario(dados) {
     const agachado = Boolean(dados.agachado);
@@ -202,10 +224,32 @@ export class MotorCubicJump {
     const baseYRecebida =
       dados.y !== undefined ? Math.min(TELA.Y_CHAO, dados.y + alturaAtual) : TELA.Y_CHAO;
 
+    // Calcula a idade real do pacote usando o relógio sincronizado do servidor
+    const agoraServ = this.obterRelogioServidorMs?.();
+    let idadeMs = this.obterLatenciaMs?.() ?? 75;
+    if (agoraServ !== null && agoraServ !== undefined && Number.isFinite(Number(dados.tEnvio))) {
+      idadeMs = agoraServ - Number(dados.tEnvio);
+    }
+    const idadeSeg = Math.max(0, Math.min(0.35, idadeMs / 1000));
+
+    const velPadrao = this.mapa?.fase?.velocidade || 300;
+    const vxRecebido = Number.isFinite(Number(dados.vx))
+      ? Number(dados.vx)
+      : dados.recuo
+      ? -FISICA.VELOCIDADE_RECUO_PEDRA
+      : velPadrao;
+
+    // Projeta onde o adversário está AGORA (posição enviada + velocidade * latência)
+    const xBruto = Number(dados.x) || 0;
+    const xProjetado = dados.finalizado
+      ? Math.max(xBruto, this.mapa?.distanciaTotal || xBruto)
+      : Math.max(0, xBruto + vxRecebido * idadeSeg);
+
     if (!this.adversario) {
       this.adversario = {
-        xMundo: dados.x || 0,
-        xAlvo: dados.x || 0,
+        xMundo: xProjetado,
+        xAlvo: xProjetado,
+        vx: vxRecebido,
         baseY: baseYRecebida,
         baseYAlvo: baseYRecebida,
         agachado,
@@ -215,12 +259,21 @@ export class MotorCubicJump {
         dano: Boolean(dados.dano),
         recuo: Boolean(dados.recuo),
         finalizado: Boolean(dados.finalizado),
+        recebeuSync: true,
       };
       return;
     }
-    this.adversario.xAlvo = dados.x ?? this.adversario.xAlvo;
+
+    const primeiroPacote = !this.adversario.recebeuSync;
+    this.adversario.recebeuSync = true;
+    this.adversario.xAlvo = xProjetado;
+    this.adversario.vx = vxRecebido;
+    if (primeiroPacote || Math.abs(xProjetado - this.adversario.xMundo) > 220) {
+      this.adversario.xMundo = xProjetado;
+    }
     if (dados.y !== undefined) {
       this.adversario.baseYAlvo = baseYRecebida;
+      if (primeiroPacote) this.adversario.baseY = baseYRecebida;
     }
     this.adversario.agachado = agachado;
     if (dados.cor) this.adversario.corId = dados.cor;
@@ -229,6 +282,25 @@ export class MotorCubicJump {
     this.adversario.dano = Boolean(dados.dano);
     this.adversario.recuo = Boolean(dados.recuo);
     this.adversario.finalizado = Boolean(dados.finalizado);
+  }
+
+  _enviarEstadoImediato(velAtualX) {
+    if (!this.modoMultiplayer || this.bot) return;
+    const j = this.jogador;
+    this.acumuladorSync = 0;
+    this.ultimoAgachadoEnviado = j.agachado;
+    this.callbacks.onEnviarEstadoRede?.({
+      x: Math.round(j.xMundo),
+      y: Math.round(j.y),
+      vx: Math.round(velAtualX),
+      vy: Math.round(j.vy),
+      agachado: j.agachado,
+      cor: this.corId,
+      vidas: this.vidas,
+      dano: j.tempoDanoVisual > 0,
+      recuo: j.tempoRecuo > 0,
+      finalizado: j.finalizado,
+    });
   }
 
   _podeLevantarSemBater() {
@@ -253,8 +325,25 @@ export class MotorCubicJump {
   }
 
   _atualizar(dt) {
+    // Aguarda o instante exato de largada sincronizada no modo 2P online (~350ms)
+    if (!this.largadaLiberada) {
+      this.tempoEsperaLargada += dt;
+      const agoraServ = this.obterRelogioServidorMs?.();
+      if (
+        this.tempoEsperaLargada >= 0.8 ||
+        agoraServ === null ||
+        agoraServ === undefined ||
+        agoraServ >= this.inicioServidorMs
+      ) {
+        this.largadaLiberada = true;
+      } else {
+        return;
+      }
+    }
+
     const j = this.jogador;
     const velFase = this.mapa.fase.velocidade;
+    let eventoImportanteRede = false;
 
     this.tempoFase += dt;
     if (this.tremorTela > 0) this.tremorTela = Math.max(0, this.tremorTela - dt * 28);
@@ -335,6 +424,7 @@ export class MotorCubicJump {
         j.noChao = false;
         j.tempoCoyote = 0;
         j.bufferPulo = 0;
+        eventoImportanteRede = true;
       }
     }
 
@@ -344,10 +434,13 @@ export class MotorCubicJump {
     const baseAnterior = yAnterior + j.altura;
 
     let multVelocidade = 1;
-    if (this.modoMultiplayer && this.adversario && j.tempoRecuo <= 0) {
+    if (this.modoMultiplayer && this.adversario?.recebeuSync && j.tempoRecuo <= 0) {
       multVelocidade = calcularMultiplicadorVelocidade2P(j.xMundo, this.adversario.xMundo);
     }
     j.multiplicadorTurbo = multVelocidade;
+
+    const velAtualX =
+      j.tempoRecuo > 0 ? -FISICA.VELOCIDADE_RECUO_PEDRA : velFase * multVelocidade;
 
     if (j.tempoRecuo > 0) {
       j.tempoRecuo = Math.max(0, j.tempoRecuo - dt);
@@ -413,6 +506,7 @@ export class MotorCubicJump {
             j.tempoRecuo = FISICA.TEMPO_RECUO_PEDRA;
             j.vy = Math.min(j.vy, -190);
             j.noChao = false;
+            eventoImportanteRede = true;
             this.tremorTela = 8;
             this._criarParticulas(
               TELA.POSICAO_X_PERSONAGEM + j.largura,
@@ -524,27 +618,32 @@ export class MotorCubicJump {
         return;
       }
     } else if (this.adversario) {
-      // Interpolamos pela base dos pés (baseY) para ele nunca "flutuar" ao agachar!
-      const fator = Math.min(1, dt * 14);
-      this.adversario.xMundo += (this.adversario.xAlvo - this.adversario.xMundo) * fator;
-      this.adversario.baseY += (this.adversario.baseYAlvo - this.adversario.baseY) * fator;
+      // Dead reckoning contínuo: avança o adversário na velocidade dele entre pacotes
+      // para eliminar o atraso visual que fazia ambos acharem que estavam na frente!
+      const vxAdv = this.adversario.finalizado ? 0 : this.adversario.vx || 0;
+      const passoAdv = vxAdv * dt;
+      this.adversario.xAlvo = Math.max(
+        0,
+        Math.min(this.mapa.distanciaTotal, this.adversario.xAlvo + passoAdv)
+      );
+      this.adversario.xMundo = Math.max(
+        0,
+        Math.min(this.mapa.distanciaTotal, this.adversario.xMundo + passoAdv)
+      );
+      const fatorX = Math.min(1, dt * 16);
+      const fatorY = Math.min(1, dt * 18);
+      this.adversario.xMundo += (this.adversario.xAlvo - this.adversario.xMundo) * fatorX;
+      this.adversario.baseY += (this.adversario.baseYAlvo - this.adversario.baseY) * fatorY;
     }
 
-    // 10. Envia posição para o servidor no modo 2P online (~20 vezes por segundo)
+    // 10. Envia posição para o servidor no modo 2P online (~22x/s + imediato em pulo/recuo/agachar)
     if (this.modoMultiplayer && !this.bot) {
       this.acumuladorSync += dt;
-      if (this.acumuladorSync >= 0.05) {
-        this.acumuladorSync = 0;
-        this.callbacks.onEnviarEstadoRede?.({
-          x: Math.round(j.xMundo),
-          y: Math.round(j.y),
-          agachado: j.agachado,
-          cor: this.corId,
-          vidas: this.vidas,
-          dano: j.tempoDanoVisual > 0,
-          recuo: j.tempoRecuo > 0,
-          finalizado: j.finalizado,
-        });
+      const mudouAgachar = j.agachado !== this.ultimoAgachadoEnviado;
+      if (eventoImportanteRede || mudouAgachar || this.acumuladorSync >= 0.045) {
+        const vxReal =
+          j.tempoRecuo > 0 ? -FISICA.VELOCIDADE_RECUO_PEDRA : velFase * multVelocidade;
+        this._enviarEstadoImediato(vxReal);
       }
     }
 
@@ -663,16 +762,11 @@ export class MotorCubicJump {
     this._notificarHUD();
 
     if (this.modoMultiplayer && !this.bot) {
-      this.callbacks.onEnviarEstadoRede?.({
-        x: Math.round(j.xMundo),
-        y: Math.round(j.y),
-        agachado: j.agachado,
-        cor: this.corId,
-        vidas: this.vidas,
-        dano: true,
-        recuo: j.tempoRecuo > 0,
-        finalizado: false,
-      });
+      const vxReal =
+        j.tempoRecuo > 0
+          ? -FISICA.VELOCIDADE_RECUO_PEDRA
+          : (this.mapa?.fase?.velocidade || 300) * (j.multiplicadorTurbo || 1);
+      this._enviarEstadoImediato(vxReal);
     }
 
     if (this.vidas <= 0) {
@@ -855,6 +949,19 @@ export class MotorCubicJump {
 
     // 9. Barra de progresso da fase no topo do canvas (com os dois jogadores no 2P!)
     this._desenharBarraProgresso(ctx);
+
+    // 10. Breve aviso visual durante a sincronização da largada 2P (~350ms)
+    if (!this.largadaLiberada) {
+      ctx.fillStyle = "rgba(20, 25, 38, 0.85)";
+      ctx.fillRect(TELA.LARGURA / 2 - 140, TELA.ALTURA / 2 - 36, 280, 62);
+      ctx.strokeStyle = "#F0B917";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(TELA.LARGURA / 2 - 140, TELA.ALTURA / 2 - 36, 280, 62);
+      ctx.fillStyle = "#F0B917";
+      ctx.font = "bold 24px 'Courier New', monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("PREPARE-SE!", TELA.LARGURA / 2, TELA.ALTURA / 2 + 4);
+    }
   }
 
   _escolherSpriteCubo(corId, { agachado, noChao, dano, faseTempo }) {

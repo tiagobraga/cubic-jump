@@ -28,9 +28,10 @@ function colideRetangulo(a, b) {
 // Dica para o Daniel: mude estes números para deixar o Bot mais fácil ou difícil!
 export const CONFIG_BOT = {
   APELIDO: "RoboCubo",
-  CHANCE_ERRO_INICIAL: 0.12, // Na Fase 1, erra ~12% dos obstáculos (mais amigável)
-  CHANCE_ERRO_FINAL: 0.06, // Na Fase 10, fica mais esperto (~6% de erro)
+  CHANCE_ERRO_INICIAL: 0.11, // Na Fase 1, erra ~11% dos obstáculos (amigável, sem travar!)
+  CHANCE_ERRO_FINAL: 0.05, // Na Fase 10, fica bem esperto (~5% de erro)
   CHANCE_BUSCAR_MOEDA: 0.65, // Chance de pular para disputar moedas com você
+  TEMPO_FOCO_APOS_ERRO: 1.8, // Após errar, foca 100% por 1.8s para sair do erro e voltar à corrida
 };
 
 /**
@@ -90,6 +91,7 @@ export class BotCubicJump {
     // Controles internos decididos pela IA do Bot
     this.tempoAgachar = 0;
     this.cooldownPulo = 0;
+    this.tempoFocoRecuperacao = 0;
     this.decisoesObstaculo = new Map();
     this.decisoesMoeda = new Map();
 
@@ -102,12 +104,33 @@ export class BotCubicJump {
 
   _decisaoDoObstaculo(obsId) {
     if (!this.decisoesObstaculo.has(obsId)) {
+      // Se acabou de errar, fica focado para não encadear erros seguidos!
+      const podeErrar = this.tempoFocoRecuperacao <= 0;
       this.decisoesObstaculo.set(obsId, {
-        vaiErrar: Math.random() < this.chanceErro,
-        folgaX: (Math.random() - 0.45) * 28,
+        vaiErrar: podeErrar && Math.random() < this.chanceErro,
+        folgaX: (Math.random() - 0.45) * 24,
       });
     }
     return this.decisoesObstaculo.get(obsId);
+  }
+
+  /**
+   * Chamado sempre que o Bot bate em uma pedra ou encosta no fogo:
+   * limpa o "vaiErrar" desse obstáculo e dos próximos imediatos para ele
+   * conseguir sair do erro na próxima tentativa sem ficar preso!
+   */
+  _ativarRecuperacaoAposErro(obsBatido) {
+    this.tempoFocoRecuperacao = CONFIG_BOT.TEMPO_FOCO_APOS_ERRO;
+    const xRef = obsBatido ? obsBatido.x : this.estado.xMundo;
+
+    for (const obs of this.mapa.obstaculos) {
+      if (obs.x + obs.largura < xRef - 40) continue;
+      if (obs.x > xRef + 340) break;
+      this.decisoesObstaculo.set(obs.id, {
+        vaiErrar: false,
+        folgaX: 16, // Margem generosa para saltar/agachar com segurança!
+      });
+    }
   }
 
   _querBuscarMoeda(moedaId) {
@@ -143,52 +166,66 @@ export class BotCubicJump {
       return { querPular: false, querAgachar: false };
     }
 
-    // 1. Olha os próximos obstáculos na frente do Bot
-    const distanciaVisao = velFase * 0.45 + 70;
-    let proximoObs = null;
+    // 1. Olha os próximos obstáculos (até 2 à frente, para lidar bem com combos!)
+    const distanciaVisao = velFase * 0.48 + 90;
+    const proximos = [];
     for (const obs of this.mapa.obstaculos) {
       if (obs.x + obs.largura < b.xMundo - 4) continue;
       if (obs.x > b.xMundo + b.largura + distanciaVisao) break;
-      proximoObs = obs;
-      break;
+      proximos.push(obs);
+      if (proximos.length >= 2) break;
     }
 
-    if (proximoObs) {
-      const dec = this._decisaoDoObstaculo(proximoObs.id);
-      const distFrente = proximoObs.x - (b.xMundo + b.largura);
+    const proximoObs = proximos[0] || null;
 
-      if (!dec.vaiErrar) {
-        if (proximoObs.nivel === "chao") {
-          const janelaPulo = velFase * 0.27 + dec.folgaX;
-          if (distFrente <= janelaPulo && distFrente >= -18) {
-            if (b.noChao || b.tempoCoyote > 0) {
+    for (const obs of proximos) {
+      const dec = this._decisaoDoObstaculo(obs.id);
+      if (dec.vaiErrar) continue;
+
+      const distFrente = obs.x - (b.xMundo + b.largura);
+
+      if (obs.nivel === "chao") {
+        // Janela confortável para pular tanto em velocidade normal quanto logo após recuo
+        const janelaPulo = Math.max(95, velFase * 0.29 + dec.folgaX);
+        if (distFrente <= janelaPulo && obs.x + obs.largura > b.xMundo + 6) {
+          if (b.noChao || b.tempoCoyote > 0) {
+            // Só pula no chão se ainda estiver antes do obstáculo (ou quase encostando)
+            if (distFrente >= -14) {
               querPular = true;
-            } else if (
-              b.vy > -20 &&
-              b.pulosRestantes > 0 &&
-              b.y + b.altura > proximoObs.y - 6
-            ) {
-              // Usa pulo duplo no ar para não cair em cima do fogo ou na frente da pedra!
-              querPular = true;
+              break;
             }
+          } else if (
+            b.vy > -40 &&
+            b.pulosRestantes > 0 &&
+            b.y + b.altura > obs.y - 10
+          ) {
+            // Usa pulo duplo no ar para não cair em cima do fogo ou na frente de uma segunda pedra!
+            querPular = true;
+            break;
           }
-        } else if (proximoObs.nivel === "medio") {
-          // Agacha para passar por baixo de obstáculos médios!
-          const janelaAgachar = velFase * 0.26 + dec.folgaX;
-          if (distFrente <= janelaAgachar && proximoObs.x + proximoObs.largura > b.xMundo - 8) {
-            if (b.noChao) {
-              querAgachar = true;
-              this.tempoAgachar = Math.max(this.tempoAgachar, 0.22);
-            } else if (b.vy > 0 && b.pulosRestantes > 0 && b.y + b.altura > proximoObs.y - 8) {
-              // Se estava no ar, dá pulo duplo por cima!
+        }
+      } else if (obs.nivel === "medio") {
+        const janelaAgachar = Math.max(90, velFase * 0.28 + dec.folgaX);
+        if (distFrente <= janelaAgachar && obs.x + obs.largura > b.xMundo - 10) {
+          const jaEstaBemAcima = !b.noChao && b.y + b.altura < obs.y + 12;
+          if (jaEstaBemAcima) {
+            // Se já está por cima do obstáculo médio, usa pulo duplo se estiver caindo nele
+            if (b.vy > 0 && b.pulosRestantes > 0) {
               querPular = true;
+              break;
             }
-          }
-        } else if (proximoObs.nivel === "alto" && proximoObs.tipo === "fogo") {
-          // Se está no ar indo em direção a um fogo alto, cai rápido para passar embaixo
-          if (!b.noChao && distFrente < velFase * 0.25 && b.y < proximoObs.y + proximoObs.altura + 10) {
+          } else {
+            // Agacha no chão OU usa queda rápida no ar para pousar já agachado embaixo!
             querAgachar = true;
+            this.tempoAgachar = Math.max(this.tempoAgachar, 0.26);
+            break;
           }
+        }
+      } else if (obs.nivel === "alto" && obs.tipo === "fogo") {
+        // Se está no ar indo em direção a um fogo alto, cai rápido para passar embaixo
+        if (!b.noChao && distFrente < velFase * 0.28 && b.y < obs.y + obs.altura + 14) {
+          querAgachar = true;
+          break;
         }
       }
     }
@@ -201,7 +238,12 @@ export class BotCubicJump {
         proximoObs.tipo === "fogo" &&
         proximoObs.x - (b.xMundo + b.largura) < velFase * 0.35;
 
-      if (!temPerigoAlto) {
+      const temPerigoMedioLogo =
+        proximoObs &&
+        proximoObs.nivel === "medio" &&
+        proximoObs.x - (b.xMundo + b.largura) < velFase * 0.38;
+
+      if (!temPerigoAlto && !temPerigoMedioLogo) {
         // Prioridade 1: coração se perdeu alguma vida
         if (this.vidas < REGRAS.VIDAS_MAXIMAS) {
           for (const vida of this.mapa.vidas) {
@@ -251,6 +293,9 @@ export class BotCubicJump {
     if (b.tempoDanoVisual > 0) b.tempoDanoVisual = Math.max(0, b.tempoDanoVisual - dt);
     if (this.tempoAgachar > 0) this.tempoAgachar = Math.max(0, this.tempoAgachar - dt);
     if (this.cooldownPulo > 0) this.cooldownPulo = Math.max(0, this.cooldownPulo - dt);
+    if (this.tempoFocoRecuperacao > 0) {
+      this.tempoFocoRecuperacao = Math.max(0, this.tempoFocoRecuperacao - dt);
+    }
 
     const { querPular, querAgachar } = this._decidirAcoes(velAtual);
 
@@ -299,7 +344,7 @@ export class BotCubicJump {
         }
         b.noChao = false;
         b.tempoCoyote = 0;
-        this.cooldownPulo = 0.18;
+        this.cooldownPulo = 0.16;
       }
     }
 
@@ -362,6 +407,8 @@ export class BotCubicJump {
             b.tempoRecuo = FISICA.TEMPO_RECUO_PEDRA;
             b.vy = Math.min(b.vy, -190);
             b.noChao = false;
+            // Aprende com o erro para passar desta pedra na retomada!
+            this._ativarRecuperacaoAposErro(obs);
             if (this.moedas > 0) {
               this.moedas -= 1;
             } else if (b.tempoInvencivel <= 0) {
@@ -377,6 +424,7 @@ export class BotCubicJump {
           altura: obs.altura - 16,
         };
         if (b.tempoInvencivel <= 0 && colideRetangulo(caixaBot, caixaFogo)) {
+          this._ativarRecuperacaoAposErro(obs);
           if (this._sofrerDano()) return "sem_vidas";
         }
       }
@@ -426,6 +474,7 @@ export class BotCubicJump {
     return {
       xMundo: b.xMundo,
       xAlvo: b.xMundo,
+      vx: 0,
       baseY: Math.min(TELA.Y_CHAO, b.y + b.altura),
       baseYAlvo: Math.min(TELA.Y_CHAO, b.y + b.altura),
       agachado: b.agachado,
@@ -435,6 +484,7 @@ export class BotCubicJump {
       dano: b.tempoDanoVisual > 0,
       recuo: b.tempoRecuo > 0,
       finalizado: b.finalizado,
+      recebeuSync: true,
     };
   }
 }

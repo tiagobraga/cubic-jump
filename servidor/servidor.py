@@ -26,7 +26,13 @@ import os
 import random
 import string
 import struct
+import time
 from urllib.parse import unquote, urlparse
+
+
+def agora_ms():
+    """Relógio monotônico do servidor em milissegundos para sincronização 2P."""
+    return int(time.monotonic() * 1000)
 
 # Configurações de rede (podem ser mudadas por variáveis de ambiente no servidor)
 HOST = os.environ.get("HOST", "0.0.0.0")
@@ -205,6 +211,9 @@ class GerenciadorMultiplayer:
         sala.prontos = [False, False]
         sala.itens_coletados.clear()
         tipo_evento = "partida_encontrada" if primeiro_inicio else "iniciar_fase"
+        # Largada sincronizada: dá 400ms para ambos os navegadores largarem juntos!
+        t_servidor = agora_ms()
+        inicio_em = t_servidor + 400
 
         for idx in (0, 1):
             jogador = sala.jogadores[idx]
@@ -217,6 +226,8 @@ class GerenciadorMultiplayer:
                     "codigo": sala.codigo,
                     "fase": sala.fase_atual,
                     "semente": sala.semente,
+                    "tServidor": t_servidor,
+                    "inicioEm": inicio_em,
                     "placar": {
                         "voce": sala.pontos[idx],
                         "adversario": sala.pontos[1 - idx],
@@ -265,6 +276,16 @@ class GerenciadorMultiplayer:
 
     async def processar(self, conn, msg):
         tipo = msg.get("tipo")
+
+        if tipo == "ping_sync":
+            await conn.enviar_json(
+                {
+                    "tipo": "pong_sync",
+                    "tCliente": msg.get("tCliente", 0),
+                    "tServidor": agora_ms(),
+                }
+            )
+            return
 
         if tipo == "entrar_fila":
             await self.sair_da_sala(conn)
@@ -332,6 +353,10 @@ class GerenciadorMultiplayer:
                         "tipo": "estado_adversario",
                         "x": msg.get("x", 0),
                         "y": msg.get("y", 400),
+                        "vx": msg.get("vx", 0),
+                        "vy": msg.get("vy", 0),
+                        "tEnvio": msg.get("tServidor"),
+                        "tRelay": agora_ms(),
                         "agachado": bool(msg.get("agachado", False)),
                         "cor": conn.cor,
                         "apelido": conn.apelido,

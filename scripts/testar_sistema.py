@@ -132,6 +132,11 @@ async def testar_multiplayer():
     p1 = await ClienteWSTeste.conectar(PORTA_TESTE)
     p2 = await ClienteWSTeste.conectar(PORTA_TESTE)
 
+    # Ping/Pong de sincronização de relógio
+    await p1.enviar({"tipo": "ping_sync", "tCliente": 1234.5})
+    pong = await p1.receber()
+    assert pong["tipo"] == "pong_sync" and pong["tCliente"] == 1234.5 and isinstance(pong["tServidor"], int), pong
+
     await p1.enviar({"tipo": "entrar_fila", "apelido": "Daniel", "cor": "vermelho"})
     m1 = await p1.receber()
     assert m1["tipo"] == "fila_aguardando", m1
@@ -143,14 +148,16 @@ async def testar_multiplayer():
     assert inicio1["tipo"] == "partida_encontrada"
     assert inicio2["tipo"] == "partida_encontrada"
     assert inicio1["semente"] == inicio2["semente"], "Sementes devem ser iguais!"
+    assert isinstance(inicio1.get("inicioEm"), int) and inicio1["inicioEm"] == inicio2["inicioEm"], "Largada sincronizada!"
     assert inicio1["adversario"]["apelido"] == "Amigo"
     assert inicio2["adversario"]["apelido"] == "Daniel"
 
-    # Movimento em tempo real
-    await p1.enviar({"tipo": "estado_jogador", "x": 512, "y": 400, "agachado": True, "vidas": 3})
+    # Movimento em tempo real (com velocidade vx e carimbo tServidor para dead reckoning)
+    await p1.enviar({"tipo": "estado_jogador", "x": 512, "y": 400, "vx": 330, "vy": 0, "tServidor": inicio1["tServidor"] + 500, "agachado": True, "vidas": 3})
     adv_msg = await p2.receber()
     assert adv_msg["tipo"] == "estado_adversario"
-    assert adv_msg["x"] == 512 and adv_msg["agachado"] is True
+    assert adv_msg["x"] == 512 and adv_msg["vx"] == 330 and adv_msg["agachado"] is True
+    assert adv_msg["tEnvio"] == inicio1["tServidor"] + 500
 
     # Moedas e vidas compartilhadas: P1 pega moeda 1 -> P2 não consegue pegar a mesma moeda!
     await p1.enviar({"tipo": "coletar_item", "item": "moeda", "id": 1})

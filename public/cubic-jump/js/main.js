@@ -130,6 +130,7 @@ const partida = {
   placar: { voce: 0, adversario: 0 },
   adversario: { apelido: "Adversário", cor: "azul" },
   botMoedas: 0,
+  inicioServidorMs: null,
   aguardandoAdversarioProxima: false,
   adversarioEsperando: false,
 };
@@ -314,6 +315,9 @@ function iniciarFaseAtual() {
         }
       : null,
     bot: botAtual,
+    inicioServidorMs: partida.modo === "online" ? partida.inicioServidorMs : null,
+    obterRelogioServidorMs: () => rede.obterRelogioServidorMs(),
+    obterLatenciaMs: () => rede.obterLatenciaUnidirecionalMs(),
   });
 }
 
@@ -642,6 +646,7 @@ function tratarMensagemRede(msg) {
       partida.modo = "online";
       partida.faseAtual = msg.fase || 1;
       partida.semente = msg.semente || 2026;
+      partida.inicioServidorMs = msg.inicioEm ?? null;
       partida.placar = msg.placar || { voce: 0, adversario: 0 };
       partida.adversario = msg.adversario || { apelido: "2P", cor: "azul" };
       partida.adversarioEsperando = false;
