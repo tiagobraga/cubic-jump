@@ -239,6 +239,39 @@ img {
   gap: 10px;
 }
 
+.entrar-codigo-sala {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--papel);
+  border: 3px solid var(--escuro);
+  padding: 10px;
+}
+
+.entrar-codigo-sala label {
+  font-weight: 700;
+  font-size: 0.86rem;
+}
+
+.linha-codigo-sala {
+  display: flex;
+  gap: 8px;
+}
+
+.linha-codigo-sala input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  font-size: 1rem;
+  font-family: "Courier New", monospace;
+  font-weight: 800;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  border: 3px solid var(--escuro);
+  background: #fff;
+  color: var(--escuro);
+}
+
 .btn-bauhaus {
   display: inline-flex;
   align-items: center;
@@ -648,6 +681,12 @@ img {
   justify-content: center;
   flex-wrap: wrap;
   gap: 12px;
+}
+
+.acoes-espera {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .dica-manter {

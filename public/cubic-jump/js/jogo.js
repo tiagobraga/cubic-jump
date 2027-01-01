@@ -13,6 +13,7 @@ import {
   OBSTACULOS,
   REGRAS,
   TELA,
+  calcularMultiplicadorVelocidade2P,
   obterCorPorId,
 } from "./configuracoes.js";
 import { desenharCenarioBauhaus, desenharLinhaChegada } from "./cenario.js";
@@ -66,8 +67,9 @@ export class MotorCubicJump {
       tempoAgacharGesto: 0, // Quando arrasta para baixo no celular
     };
 
-    // Estado do adversário (usado no modo 2P online)
+    // Estado do adversário (usado no modo 2P online ou 2P contra Bot)
     this.adversario = null;
+    this.bot = null;
     this.acumuladorSync = 0;
   }
 
@@ -80,11 +82,13 @@ export class MotorCubicJump {
       altura: FISICA.ALTURA_EM_PE,
       noChao: true,
       agachado: false,
+      pulosRestantes: FISICA.MAX_PULOS,
       tempoCoyote: 0,
       bufferPulo: 0,
       tempoRecuo: 0,
       tempoInvencivel: 0,
       tempoDanoVisual: 0,
+      multiplicadorTurbo: 1,
       finalizado: false,
     };
   }
@@ -99,6 +103,7 @@ export class MotorCubicJump {
     vidas,
     modoMultiplayer = false,
     adversarioInicial = null,
+    bot = null,
   }) {
     this.parar();
     this.mapa = mapa;
@@ -107,6 +112,7 @@ export class MotorCubicJump {
     this.vidas = Math.max(1, Math.min(REGRAS.VIDAS_MAXIMAS, vidas ?? REGRAS.VIDAS_INICIAIS));
     this.moedasNaFase = 0;
     this.modoMultiplayer = modoMultiplayer;
+    this.bot = bot;
 
     this.tempoFase = 0;
     this.tremorTela = 0;
@@ -118,12 +124,14 @@ export class MotorCubicJump {
     this.controles.agacharSegurado = false;
     this.controles.tempoAgacharGesto = 0;
 
-    if (modoMultiplayer && adversarioInicial) {
+    if (bot) {
+      this.adversario = bot.obterEstadoVisual();
+    } else if (modoMultiplayer && adversarioInicial) {
       this.adversario = {
         xMundo: 0,
         xAlvo: 0,
-        y: TELA.Y_CHAO - FISICA.ALTURA_EM_PE,
-        yAlvo: TELA.Y_CHAO - FISICA.ALTURA_EM_PE,
+        baseY: TELA.Y_CHAO,
+        baseYAlvo: TELA.Y_CHAO,
         agachado: false,
         corId: adversarioInicial.corId || "azul",
         apelido: adversarioInicial.apelido || "Adversário",
@@ -189,13 +197,18 @@ export class MotorCubicJump {
    * Atualiza o estado recebido da rede sobre o adversário (modo 2P).
    */
   atualizarAdversario(dados) {
+    const agachado = Boolean(dados.agachado);
+    const alturaAtual = agachado ? FISICA.ALTURA_AGACHADA : FISICA.ALTURA_EM_PE;
+    const baseYRecebida =
+      dados.y !== undefined ? Math.min(TELA.Y_CHAO, dados.y + alturaAtual) : TELA.Y_CHAO;
+
     if (!this.adversario) {
       this.adversario = {
         xMundo: dados.x || 0,
         xAlvo: dados.x || 0,
-        y: dados.y ?? TELA.Y_CHAO - FISICA.ALTURA_EM_PE,
-        yAlvo: dados.y ?? TELA.Y_CHAO - FISICA.ALTURA_EM_PE,
-        agachado: Boolean(dados.agachado),
+        baseY: baseYRecebida,
+        baseYAlvo: baseYRecebida,
+        agachado,
         corId: dados.cor || "azul",
         apelido: dados.apelido || "",
         vidas: dados.vidas ?? REGRAS.VIDAS_INICIAIS,
@@ -206,8 +219,10 @@ export class MotorCubicJump {
       return;
     }
     this.adversario.xAlvo = dados.x ?? this.adversario.xAlvo;
-    this.adversario.yAlvo = dados.y ?? this.adversario.yAlvo;
-    this.adversario.agachado = Boolean(dados.agachado);
+    if (dados.y !== undefined) {
+      this.adversario.baseYAlvo = baseYRecebida;
+    }
+    this.adversario.agachado = agachado;
     if (dados.cor) this.adversario.corId = dados.cor;
     if (dados.apelido !== undefined) this.adversario.apelido = dados.apelido;
     if (dados.vidas !== undefined) this.adversario.vidas = dados.vidas;
@@ -268,45 +283,78 @@ export class MotorCubicJump {
       j.y = base - j.altura;
     }
 
-    // 2. Executa pulo (com Coyote Time + Jump Buffer para resposta imediata!)
+    // 2. Executa pulo simples ou pulo duplo no ar (máximo de 2 pulos!)
     if (j.noChao) {
       j.tempoCoyote = FISICA.TEMPO_COYOTE;
+      j.pulosRestantes = FISICA.MAX_PULOS;
     } else if (j.tempoCoyote > 0) {
       j.tempoCoyote = Math.max(0, j.tempoCoyote - dt);
+    } else if (j.pulosRestantes >= FISICA.MAX_PULOS) {
+      // Se saiu de uma pedra sem pular, ainda guarda 1 pulo no ar (máximo 2 no total)
+      j.pulosRestantes = Math.max(0, FISICA.MAX_PULOS - 1);
     }
 
-    if (j.bufferPulo > 0 && j.tempoCoyote > 0 && j.tempoRecuo <= 0.12) {
-      // Se estava agachado e apertou pular, levanta se possível
-      if (j.agachado && this._podeLevantarSemBater()) {
-        const base = j.y + j.altura;
-        j.agachado = false;
-        j.largura = FISICA.LARGURA_EM_PE;
-        j.altura = FISICA.ALTURA_EM_PE;
-        j.y = base - j.altura;
+    if (j.bufferPulo > 0 && j.tempoRecuo <= 0.12) {
+      const podePuloChao = j.tempoCoyote > 0;
+      const podePuloAr = !podePuloChao && j.pulosRestantes > 0;
+
+      if (podePuloChao || podePuloAr) {
+        // Se estava agachado e apertou pular, levanta se possível
+        if (j.agachado && this._podeLevantarSemBater()) {
+          const base = j.y + j.altura;
+          j.agachado = false;
+          j.largura = FISICA.LARGURA_EM_PE;
+          j.altura = FISICA.ALTURA_EM_PE;
+          j.y = base - j.altura;
+        }
+
+        if (podePuloChao) {
+          j.vy = FISICA.FORCA_PULO;
+          j.pulosRestantes = Math.max(0, FISICA.MAX_PULOS - 1);
+          this.audio?.tocarPulo();
+          this._criarParticulas(
+            TELA.POSICAO_X_PERSONAGEM + j.largura * 0.5,
+            j.y + j.altura,
+            "#F5EFE0",
+            6
+          );
+        } else {
+          // Segundo pulo no ar (pulo duplo!)
+          j.vy = FISICA.FORCA_PULO_DUPLO;
+          j.pulosRestantes -= 1;
+          this.audio?.tocarPuloDuplo();
+          const corCubo = obterCorPorId(this.corId).corClara;
+          this._criarParticulas(
+            TELA.POSICAO_X_PERSONAGEM + j.largura * 0.5,
+            j.y + j.altura,
+            corCubo,
+            9
+          );
+        }
+
+        j.noChao = false;
+        j.tempoCoyote = 0;
+        j.bufferPulo = 0;
       }
-      j.vy = FISICA.FORCA_PULO;
-      j.noChao = false;
-      j.tempoCoyote = 0;
-      j.bufferPulo = 0;
-      this.audio?.tocarPulo();
-      this._criarParticulas(
-        TELA.POSICAO_X_PERSONAGEM + j.largura * 0.5,
-        j.y + j.altura,
-        "#F5EFE0",
-        6
-      );
     }
 
     // 3. Movimento horizontal automático (ou recuo ao bater na pedra!)
+    // No modo 2P, quem estiver atrás do adversário ganha aumento de velocidade!
     const yAnterior = j.y;
     const baseAnterior = yAnterior + j.altura;
+
+    let multVelocidade = 1;
+    if (this.modoMultiplayer && this.adversario && j.tempoRecuo <= 0) {
+      multVelocidade = calcularMultiplicadorVelocidade2P(j.xMundo, this.adversario.xMundo);
+    }
+    j.multiplicadorTurbo = multVelocidade;
 
     if (j.tempoRecuo > 0) {
       j.tempoRecuo = Math.max(0, j.tempoRecuo - dt);
       // Empurrado para trás: perde progresso e tempo na fase!
       j.xMundo = Math.max(0, j.xMundo - FISICA.VELOCIDADE_RECUO_PEDRA * dt);
     } else {
-      j.xMundo += velFase * dt;
+      j.xMundo += velFase * multVelocidade * dt;
     }
 
     // 4. Física vertical (gravidade + queda rápida ao segurar agachar no ar)
@@ -315,6 +363,12 @@ export class MotorCubicJump {
       : FISICA.GRAVIDADE;
     j.vy += gravidade * dt;
     j.y += j.vy * dt;
+
+    // Limite superior suave para o cubo nunca sumir para fora do topo da tela no pulo duplo
+    if (j.y < 10) {
+      j.y = 10;
+      if (j.vy < 0) j.vy = 0;
+    }
 
     // 5. Colisão com o chão principal
     j.noChao = false;
@@ -352,26 +406,50 @@ export class MotorCubicJump {
             j.vy = 60;
             caixaJogador.y = j.y + 3;
           }
-          // C) Bateu de FRENTE na pedra: é jogado para trás e perde tempo!
+          // C) Bateu de FRENTE na pedra: é jogado para trás, perde 1 moeda
+          // (ou perde 1 vida se estiver sem nenhuma moeda!)
           else if (j.tempoRecuo <= 0) {
             j.xMundo = Math.max(0, obs.x - j.largura - 2);
             j.tempoRecuo = FISICA.TEMPO_RECUO_PEDRA;
             j.vy = Math.min(j.vy, -190);
             j.noChao = false;
             this.tremorTela = 8;
-            this.audio?.tocarBatidaPedra();
             this._criarParticulas(
               TELA.POSICAO_X_PERSONAGEM + j.largura,
               j.y + j.altura * 0.5,
               "#B7BFC9",
-              10
+              8
             );
-            this._adicionarTextoFlutuante(
-              TELA.POSICAO_X_PERSONAGEM + 10,
-              j.y - 12,
-              "POW!",
-              "#D8DCE3"
-            );
+
+            const perdeuMoeda = Boolean(this.callbacks.onPerderMoeda?.());
+            if (perdeuMoeda) {
+              this.audio?.tocarBatidaPedra();
+              this.audio?.tocarPerderMoeda();
+              this._criarParticulas(
+                TELA.POSICAO_X_PERSONAGEM + j.largura * 0.5,
+                j.y + j.altura * 0.3,
+                "#FFD84D",
+                8
+              );
+              this._adicionarTextoFlutuante(
+                TELA.POSICAO_X_PERSONAGEM + 10,
+                j.y - 16,
+                "-1 $",
+                "#FFD84D"
+              );
+              this._notificarHUD();
+            } else if (j.tempoInvencivel <= 0) {
+              this._sofrerDanoVida("#B7BFC9");
+              if (!this.rodando) return;
+            } else {
+              this.audio?.tocarBatidaPedra();
+              this._adicionarTextoFlutuante(
+                TELA.POSICAO_X_PERSONAGEM + 10,
+                j.y - 12,
+                "POW!",
+                "#D8DCE3"
+              );
+            }
           }
         }
       } else if (obs.tipo === "fogo") {
@@ -383,72 +461,77 @@ export class MotorCubicJump {
           altura: obs.altura - 16,
         };
         if (j.tempoInvencivel <= 0 && colideRetangulo(caixaJogador, caixaFogo)) {
-          this._sofrerDanoFogo();
+          this._sofrerDanoVida("#FF7B29");
           if (!this.rodando) return;
         }
       }
     }
 
-    // 7. Coleta de Moedas
+    // 7. Coleta de Moedas (no 2P online passa pelo servidor; no 2P Bot compartilha direto!)
     for (const moeda of this.mapa.moedas) {
-      if (moeda.coletada) continue;
+      if (moeda.coletada || moeda.pendente) continue;
       if (moeda.x > j.xMundo + j.largura + 40) break;
       if (colideRetangulo(caixaJogador, moeda)) {
-        moeda.coletada = true;
-        this.moedasNaFase += 1;
-        this.audio?.tocarMoeda();
-        this._criarParticulas(
-          moeda.x - (j.xMundo - TELA.POSICAO_X_PERSONAGEM) + 17,
-          moeda.y + 17,
-          "#FFE566",
-          9
-        );
-        this._adicionarTextoFlutuante(
-          TELA.POSICAO_X_PERSONAGEM + 14,
-          j.y - 18,
-          "+1 $",
-          "#FFD84D"
-        );
-        this.callbacks.onPegarMoeda?.(1);
-        this._notificarHUD();
-      }
-    }
-
-    // 8. Coleta de Corações (Vidas raras — máximo de 3 vidas!)
-    for (const vida of this.mapa.vidas) {
-      if (vida.coletada) continue;
-      if (colideRetangulo(caixaJogador, vida)) {
-        vida.coletada = true;
-        const recuperou = this.vidas < REGRAS.VIDAS_MAXIMAS;
-        if (recuperou) {
-          this.vidas = Math.min(REGRAS.VIDAS_MAXIMAS, this.vidas + 1);
+        if (this.modoMultiplayer && !this.bot) {
+          moeda.pendente = true;
+          this.callbacks.onColetarItemRede?.("moeda", moeda.id);
+        } else {
+          this._aplicarColetaMoeda(moeda);
         }
-        this.audio?.tocarVida();
-        this._criarParticulas(
-          vida.x - (j.xMundo - TELA.POSICAO_X_PERSONAGEM) + 17,
-          vida.y + 17,
-          "#FF6B6B",
-          11
-        );
-        this._adicionarTextoFlutuante(
-          TELA.POSICAO_X_PERSONAGEM + 10,
-          j.y - 20,
-          recuperou ? "+1 VIDA!" : "VIDA CHEIA!",
-          "#FF6B6B"
-        );
-        this._notificarHUD();
       }
     }
 
-    // 9. Suaviza movimento visual do adversário (modo 2P)
-    if (this.adversario) {
+    // 8. Coleta de Corações / Vidas raras (compartilhadas no 2P online e no 2P Bot!)
+    for (const vida of this.mapa.vidas) {
+      if (vida.coletada || vida.pendente) continue;
+      if (colideRetangulo(caixaJogador, vida)) {
+        if (this.modoMultiplayer && !this.bot) {
+          vida.pendente = true;
+          this.callbacks.onColetarItemRede?.("vida", vida.id);
+        } else {
+          this._aplicarColetaVida(vida);
+        }
+      }
+    }
+
+    // 9. Atualiza adversário (Bot local ou interpolação da rede no modo 2P online)
+    if (this.bot) {
+      const eventoBot = this.bot.atualizar(dt, {
+        xAdversario: j.xMundo,
+        onBotPegouItem: (tipoItem, item) => {
+          const cameraX = j.xMundo - TELA.POSICAO_X_PERSONAGEM;
+          const xTela = item.x - cameraX + item.largura / 2;
+          if (xTela > -40 && xTela < TELA.LARGURA + 40) {
+            const corParticula = tipoItem === "vida" ? "#FF6B6B" : "#FFE566";
+            this._criarParticulas(xTela, item.y + item.altura / 2, corParticula, 7);
+          }
+        },
+      });
+      this.adversario = this.bot.obterEstadoVisual();
+
+      if (eventoBot === "sem_vidas") {
+        this.parar();
+        this.callbacks.onBotSemVidas?.({
+          tempo: this.tempoFase,
+          vidasRestantes: this.vidas,
+          moedasNaFase: this.moedasNaFase,
+        });
+        return;
+      }
+      if (eventoBot === "chegada" && !j.finalizado) {
+        this.parar();
+        this.callbacks.onBotChegouFim?.({ tempo: this.tempoFase });
+        return;
+      }
+    } else if (this.adversario) {
+      // Interpolamos pela base dos pés (baseY) para ele nunca "flutuar" ao agachar!
       const fator = Math.min(1, dt * 14);
       this.adversario.xMundo += (this.adversario.xAlvo - this.adversario.xMundo) * fator;
-      this.adversario.y += (this.adversario.yAlvo - this.adversario.y) * fator;
+      this.adversario.baseY += (this.adversario.baseYAlvo - this.adversario.baseY) * fator;
     }
 
-    // 10. Envia posição para o servidor no modo 2P (~20 vezes por segundo)
-    if (this.modoMultiplayer) {
+    // 10. Envia posição para o servidor no modo 2P online (~20 vezes por segundo)
+    if (this.modoMultiplayer && !this.bot) {
       this.acumuladorSync += dt;
       if (this.acumuladorSync >= 0.05) {
         this.acumuladorSync = 0;
@@ -481,7 +564,83 @@ export class MotorCubicJump {
     }
   }
 
-  _sofrerDanoFogo() {
+  /**
+   * Processa a confirmação do servidor de que uma moeda ou vida foi coletada
+   * (se o adversário pegou primeiro, some do mapa para ninguém pegar de novo!).
+   */
+  processarItemColetadoRede({ item, id, por }) {
+    if (!this.mapa) return;
+    const lista = item === "vida" ? this.mapa.vidas : this.mapa.moedas;
+    const alvo = lista.find((it) => it.id === id);
+    if (!alvo || alvo.coletada) return;
+
+    alvo.pendente = false;
+    if (por === "voce") {
+      if (item === "vida") {
+        this._aplicarColetaVida(alvo);
+      } else {
+        this._aplicarColetaMoeda(alvo);
+      }
+      return;
+    }
+
+    // O adversário pegou primeiro: marca como coletada e faz partículas se estiver na tela
+    alvo.coletada = true;
+    const cameraX = this.jogador.xMundo - TELA.POSICAO_X_PERSONAGEM;
+    const xTela = alvo.x - cameraX + alvo.largura / 2;
+    if (xTela > -40 && xTela < TELA.LARGURA + 40) {
+      const corParticula = item === "vida" ? "#FF6B6B" : "#FFE566";
+      this._criarParticulas(xTela, alvo.y + alvo.altura / 2, corParticula, 7);
+    }
+  }
+
+  _aplicarColetaMoeda(moeda) {
+    const j = this.jogador;
+    moeda.coletada = true;
+    moeda.pendente = false;
+    this.moedasNaFase += 1;
+    this.audio?.tocarMoeda();
+    this._criarParticulas(
+      moeda.x - (j.xMundo - TELA.POSICAO_X_PERSONAGEM) + 17,
+      moeda.y + 17,
+      "#FFE566",
+      9
+    );
+    this._adicionarTextoFlutuante(
+      TELA.POSICAO_X_PERSONAGEM + 14,
+      j.y - 18,
+      "+1 $",
+      "#FFD84D"
+    );
+    this.callbacks.onPegarMoeda?.(1);
+    this._notificarHUD();
+  }
+
+  _aplicarColetaVida(vida) {
+    const j = this.jogador;
+    vida.coletada = true;
+    vida.pendente = false;
+    const recuperou = this.vidas < REGRAS.VIDAS_MAXIMAS;
+    if (recuperou) {
+      this.vidas = Math.min(REGRAS.VIDAS_MAXIMAS, this.vidas + 1);
+    }
+    this.audio?.tocarVida();
+    this._criarParticulas(
+      vida.x - (j.xMundo - TELA.POSICAO_X_PERSONAGEM) + 17,
+      vida.y + 17,
+      "#FF6B6B",
+      11
+    );
+    this._adicionarTextoFlutuante(
+      TELA.POSICAO_X_PERSONAGEM + 10,
+      j.y - 20,
+      recuperou ? "+1 VIDA!" : "VIDA CHEIA!",
+      "#FF6B6B"
+    );
+    this._notificarHUD();
+  }
+
+  _sofrerDanoVida(corParticula = "#FF7B29") {
     const j = this.jogador;
     this.vidas = Math.max(0, this.vidas - 1);
     j.tempoInvencivel = FISICA.TEMPO_INVENCIVEL_FOGO;
@@ -492,7 +651,7 @@ export class MotorCubicJump {
     this._criarParticulas(
       TELA.POSICAO_X_PERSONAGEM + j.largura * 0.5,
       j.y + j.altura * 0.5,
-      "#FF7B29",
+      corParticula,
       14
     );
     this._adicionarTextoFlutuante(
@@ -503,7 +662,7 @@ export class MotorCubicJump {
     );
     this._notificarHUD();
 
-    if (this.modoMultiplayer) {
+    if (this.modoMultiplayer && !this.bot) {
       this.callbacks.onEnviarEstadoRede?.({
         x: Math.round(j.xMundo),
         y: Math.round(j.y),
@@ -511,7 +670,7 @@ export class MotorCubicJump {
         cor: this.corId,
         vidas: this.vidas,
         dano: true,
-        recuo: false,
+        recuo: j.tempoRecuo > 0,
         finalizado: false,
       });
     }
@@ -636,7 +795,7 @@ export class MotorCubicJump {
     // 4. Moedas girando
     const frameMoeda = Math.floor(this.tempoFase * 7) % this.sprites.moeda.length;
     for (const moeda of this.mapa.moedas) {
-      if (moeda.coletada) continue;
+      if (moeda.coletada || moeda.pendente) continue;
       const xTela = Math.round(moeda.x - cameraX);
       if (xTela < -50 || xTela > TELA.LARGURA + 50) continue;
       const flutuar = Math.round(Math.sin(this.tempoFase * 5 + moeda.id) * 4);
@@ -652,7 +811,7 @@ export class MotorCubicJump {
     // 5. Corações / Vidas pulsando
     const frameVida = Math.floor(this.tempoFase * 4) % this.sprites.vida.length;
     for (const vida of this.mapa.vidas) {
-      if (vida.coletada) continue;
+      if (vida.coletada || vida.pendente) continue;
       const xTela = Math.round(vida.x - cameraX);
       if (xTela < -50 || xTela > TELA.LARGURA + 50) continue;
       const flutuar = Math.round(Math.sin(this.tempoFase * 4) * 5);
@@ -665,12 +824,12 @@ export class MotorCubicJump {
       );
     }
 
-    // 6. Adversário em SEGUNDO PLANO (menor e um pouco mais atrás em perspectiva!)
+    // 6. Adversário no MESMO chão e tamanho, mas desenhado ATRÁS do jogador local!
     if (this.modoMultiplayer && this.adversario) {
-      this._desenharAdversario(ctx);
+      this._desenharAdversario(ctx, cameraX);
     }
 
-    // 7. Jogador principal em PRIMEIRO PLANO (sempre no meio da tela!)
+    // 7. Jogador principal sempre NA FRENTE (sempre no meio da tela!)
     this._desenharJogadorLocal(ctx);
 
     // 8. Partículas e textos flutuantes
@@ -762,23 +921,17 @@ export class MotorCubicJump {
     }
   }
 
-  _desenharAdversario(ctx) {
+  _desenharAdversario(ctx, cameraX) {
     const adv = this.adversario;
-    const escala = 0.76; // Um pouco menor e mais atrás!
-    const largura = Math.round(
-      (adv.agachado ? FISICA.LARGURA_AGACHADA : FISICA.LARGURA_EM_PE) * escala
-    );
-    const altura = Math.round(
-      (adv.agachado ? FISICA.ALTURA_AGACHADA : FISICA.ALTURA_EM_PE) * escala
-    );
+    const largura = adv.agachado ? FISICA.LARGURA_AGACHADA : FISICA.LARGURA_EM_PE;
+    const altura = adv.agachado ? FISICA.ALTURA_AGACHADA : FISICA.ALTURA_EM_PE;
 
-    // Posição horizontal relativa ao jogador local
-    const diffX = (adv.xMundo - this.jogador.xMundo) * 0.72;
-    const xTela = Math.round(TELA.POSICAO_X_PERSONAGEM + diffX - 10);
+    // Usa as MESMAS coordenadas do mundo (chão e obstáculos) que o jogador local!
+    const xTela = Math.round(adv.xMundo - cameraX);
+    const corInfo = obterCorPorId(adv.corId);
 
     // Se o adversário estiver fora da tela, mostramos uma setinha na borda!
-    const corInfo = obterCorPorId(adv.corId);
-    if (xTela < -40 || xTela > TELA.LARGURA + 40) {
+    if (xTela < -largura - 10 || xTela > TELA.LARGURA + 10) {
       const estaNaFrente = xTela > TELA.LARGURA;
       const indX = estaNaFrente ? TELA.LARGURA - 66 : 16;
       const indY = TELA.Y_CHAO - 120;
@@ -794,10 +947,10 @@ export class MotorCubicJump {
       return;
     }
 
-    // Deslocado levemente para cima (-18px) para sensação de profundidade (mais atrás!)
-    const alturaDoChao = TELA.Y_CHAO - (adv.y + (adv.agachado ? FISICA.ALTURA_AGACHADA : FISICA.ALTURA_EM_PE));
-    const yBaseTela = TELA.Y_CHAO - 18 - alturaDoChao * escala;
+    // Pés firmes no mesmo chão (TELA.Y_CHAO) — sem flutuar!
+    const yBaseTela = Math.min(TELA.Y_CHAO, adv.baseY);
     const yTela = Math.round(yBaseTela - altura);
+    const alturaDoChao = Math.max(0, TELA.Y_CHAO - yBaseTela);
 
     const sprite = this._escolherSpriteCubo(adv.corId, {
       agachado: adv.agachado,
@@ -807,25 +960,41 @@ export class MotorCubicJump {
     });
 
     ctx.save();
-    ctx.globalAlpha = 0.84;
 
-    const desenharH = adv.agachado ? Math.round(FISICA.ALTURA_EM_PE * escala) : altura;
-    const desenharY = adv.agachado ? yTela + altura - desenharH : yTela;
-    ctx.drawImage(sprite, xTela, desenharY, largura, desenharH);
+    // Sombra no chão igual à do jogador local (ajuda a ver quando está no chão ou pulando!)
+    const larguraSombra = Math.max(20, largura - alturaDoChao * 0.16);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.20)";
+    ctx.fillRect(
+      Math.round(xTela + (largura - larguraSombra) / 2),
+      TELA.Y_CHAO - 3,
+      Math.round(larguraSombra),
+      4
+    );
+
+    // Levemente mais suave para destacar que este é o adversário (sempre atrás de você!)
+    ctx.globalAlpha = 0.82;
+
+    const desenharH = adv.agachado ? FISICA.ALTURA_EM_PE : altura;
+    const desenharY = adv.agachado ? yBaseTela - desenharH : yTela;
+    ctx.drawImage(sprite, xTela, Math.round(desenharY), largura, desenharH);
 
     // Linha marcadora de cor abaixo do adversário
-    const yMarcador = Math.round(yTela + altura + 4);
+    const yMarcador = Math.round(yBaseTela + 5);
     ctx.fillStyle = "#11131A";
-    ctx.fillRect(xTela + 2, yMarcador - 1, largura - 4, 6);
+    ctx.fillRect(xTela + 2, yMarcador - 1, largura - 4, 7);
     ctx.fillStyle = corInfo.corMarcador;
-    ctx.fillRect(xTela + 4, yMarcador, largura - 8, 4);
+    ctx.fillRect(xTela + 4, yMarcador, largura - 8, 5);
 
-    // Nome do adversário acima
+    // Nome do adversário acima (sobe um pouquinho se estiver exatamente atrás de você)
+    const pertoDoLocal =
+      Math.abs(xTela - TELA.POSICAO_X_PERSONAGEM) < 52 &&
+      Math.abs(yTela - this.jogador.y) < 36;
+    const yEtiqueta = pertoDoLocal ? yTela - 28 : yTela - 10;
     const rotulo = adv.apelido || "2P";
     this._desenharEtiquetaNome(
       ctx,
       xTela + largura / 2,
-      yTela - 8,
+      yEtiqueta,
       rotulo,
       corInfo.corMarcador,
       false

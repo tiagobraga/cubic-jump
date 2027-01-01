@@ -64,6 +64,11 @@ export class Audio8Bit {
     this._tocarNota(260, 0.14, "square", 0.09, 0, 620);
   }
 
+  tocarPuloDuplo() {
+    this._tocarNota(380, 0.12, "square", 0.09, 0, 880);
+    this._tocarNota(620, 0.09, "triangle", 0.07, 0.05, 980);
+  }
+
   tocarAgachar() {
     this._tocarNota(220, 0.07, "triangle", 0.08, 0, 130);
   }
@@ -81,6 +86,11 @@ export class Audio8Bit {
   tocarMoeda() {
     this._tocarNota(987.77, 0.07, "square", 0.09, 0); // B5
     this._tocarNota(1318.51, 0.16, "square", 0.09, 0.07); // E6
+  }
+
+  tocarPerderMoeda() {
+    this._tocarNota(740, 0.07, "square", 0.08, 0.03, 520);
+    this._tocarNota(480, 0.11, "square", 0.07, 0.1, 300);
   }
 
   tocarVida() {

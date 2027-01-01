@@ -25,6 +25,8 @@ export const FISICA = {
   ALTURA_AGACHADA: 28,
 
   FORCA_PULO: -750, // Quanto mais negativo, mais alto a personagem pula!
+  FORCA_PULO_DUPLO: -700, // Força do segundo pulo no ar (pulo duplo!)
+  MAX_PULOS: 2, // Máximo de pulos seguidos (1 no chão + 1 no ar)
   GRAVIDADE: 1920, // Puxa a personagem de volta para o chão
   GRAVIDADE_QUEDA_RAPIDA: 4200, // Quando aperta agachar no ar, cai mais rápido!
 
@@ -36,6 +38,12 @@ export const FISICA = {
   TEMPO_RECUO_PEDRA: 0.34, // Quanto tempo a personagem é jogada para trás
   VELOCIDADE_RECUO_PEDRA: 380, // Força do recuo para trás (faz perder tempo!)
   TEMPO_INVENCIVEL_FOGO: 1.35, // Segundos piscando sem perder outra vida seguida
+
+  // Competitividade no modo 2P: quem está atrás corre mais rápido até alcançar!
+  DISTANCIA_TURBO_2P: 18, // Só ativa quando está pelo menos 18px atrás do adversário
+  DISTANCIA_MAX_TURBO_2P: 360, // Distância onde o bônus chega ao máximo
+  BONUS_VELOCIDADE_ATRAS_MIN: 0.08, // +8% de velocidade ao ficar atrás
+  BONUS_VELOCIDADE_ATRAS_MAX: 0.22, // Até +22% quando estiver mais distante atrás
 };
 
 // Obstáculos: Pedra (quadrado) e Fogo (triângulo) nos 3 níveis de altura
@@ -279,4 +287,16 @@ export const FASES = [
 // Função auxiliar para encontrar uma cor pelo ID
 export function obterCorPorId(idCor) {
   return CORES_PERSONAGEM.find((c) => c.id === idCor) || CORES_PERSONAGEM[0];
+}
+
+// Calcula o bônus de velocidade no modo 2P quando um jogador está atrás do adversário
+export function calcularMultiplicadorVelocidade2P(xProprio, xAdversario) {
+  const atraso = xAdversario - xProprio;
+  if (atraso <= FISICA.DISTANCIA_TURBO_2P) return 1;
+  const faixa = Math.max(1, FISICA.DISTANCIA_MAX_TURBO_2P - FISICA.DISTANCIA_TURBO_2P);
+  const proporcao = Math.min(1, (atraso - FISICA.DISTANCIA_TURBO_2P) / faixa);
+  const bonus =
+    FISICA.BONUS_VELOCIDADE_ATRAS_MIN +
+    proporcao * (FISICA.BONUS_VELOCIDADE_ATRAS_MAX - FISICA.BONUS_VELOCIDADE_ATRAS_MIN);
+  return 1 + bonus;
 }

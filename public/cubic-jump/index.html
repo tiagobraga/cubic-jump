@@ -75,10 +75,31 @@
             <button id="btn-jogar-aleatorio" class="btn-bauhaus btn-azul" type="button">
               🌐 Online Aleatório (2P)
             </button>
+            <button id="btn-jogar-bot" class="btn-bauhaus btn-escuro" type="button">
+              🤖 2P contra Bot
+            </button>
             <button id="btn-criar-sala" class="btn-bauhaus btn-amarelo" type="button">
               🔗 Criar Sala para Amigo
             </button>
           </div>
+
+          <form id="form-entrar-sala" class="entrar-codigo-sala">
+            <label for="input-codigo-sala">Entrar em sala privada com código:</label>
+            <div class="linha-codigo-sala">
+              <input
+                id="input-codigo-sala"
+                type="text"
+                maxlength="8"
+                placeholder="Ex: AB34K"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+              />
+              <button id="btn-entrar-sala" class="btn-bauhaus btn-verde btn-pequeno" type="submit">
+                🔑 Entrar
+              </button>
+            </div>
+          </form>
 
           <div class="dicas-controles">
             <span><strong>PC:</strong> ↑ / W = Pular • ↓ / S = Agachar</span>
@@ -115,9 +136,14 @@
 
         <p id="erro-espera" class="texto-erro oculto"></p>
 
-        <button id="btn-cancelar-espera" class="btn-bauhaus btn-escuro" type="button">
-          Cancelar e Voltar
-        </button>
+        <div class="acoes-espera">
+          <button id="btn-trocar-para-bot" class="btn-bauhaus btn-verde" type="button">
+            🤖 Jogar contra Bot (2P)
+          </button>
+          <button id="btn-cancelar-espera" class="btn-bauhaus btn-escuro" type="button">
+            Cancelar e Voltar
+          </button>
+        </div>
       </div>
     </section>
 

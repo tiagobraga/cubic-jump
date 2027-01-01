@@ -84,11 +84,16 @@ def testar_arquivos_http():
         ("/jogos.js", "cubic-jump"),
         ("/arcade.css", "faixa-bauhaus-portal"),
         ("/cubic-jump/", "CUBIC JUMP"),
+        ("/cubic-jump/", "input-codigo-sala"),
+        ("/cubic-jump/", "btn-entrar-sala"),
+        ("/cubic-jump/", "btn-jogar-bot"),
+        ("/cubic-jump/", "btn-trocar-para-bot"),
         ("/cubic-jump/estilo.css", "btn-bauhaus"),
         ("/cubic-jump/manifest.webmanifest", '"short_name": "Cubic Jump"'),
         ("/cubic-jump/sw.js", "CACHE_NOME"),
         ("/cubic-jump/js/configuracoes.js", "CORES_PERSONAGEM"),
         ("/cubic-jump/js/jogo.js", "MotorCubicJump"),
+        ("/cubic-jump/js/bot.js", "BotCubicJump"),
         ("/cubic-jump/js/main.js", "inicializar"),
         ("/health", '"status": "ok"'),
     ]
@@ -147,6 +152,28 @@ async def testar_multiplayer():
     assert adv_msg["tipo"] == "estado_adversario"
     assert adv_msg["x"] == 512 and adv_msg["agachado"] is True
 
+    # Moedas e vidas compartilhadas: P1 pega moeda 1 -> P2 não consegue pegar a mesma moeda!
+    await p1.enviar({"tipo": "coletar_item", "item": "moeda", "id": 1})
+    c1 = await p1.receber()
+    c2 = await p2.receber()
+    assert c1 == {"tipo": "item_coletado", "item": "moeda", "id": 1, "por": "voce"}, c1
+    assert c2 == {"tipo": "item_coletado", "item": "moeda", "id": 1, "por": "adversario"}, c2
+
+    await p2.enviar({"tipo": "coletar_item", "item": "moeda", "id": 1})
+    c2_dup = await p2.receber()
+    assert c2_dup == {"tipo": "item_coletado", "item": "moeda", "id": 1, "por": "adversario"}, c2_dup
+
+    # Vidas (corações) também são compartilhadas: P2 pega vida 1 -> P1 não pode pegar!
+    await p2.enviar({"tipo": "coletar_item", "item": "vida", "id": 1})
+    v2 = await p2.receber()
+    v1 = await p1.receber()
+    assert v2 == {"tipo": "item_coletado", "item": "vida", "id": 1, "por": "voce"}, v2
+    assert v1 == {"tipo": "item_coletado", "item": "vida", "id": 1, "por": "adversario"}, v1
+
+    await p1.enviar({"tipo": "coletar_item", "item": "vida", "id": 1})
+    v1_dup = await p1.receber()
+    assert v1_dup == {"tipo": "item_coletado", "item": "vida", "id": 1, "por": "adversario"}, v1_dup
+
     # Fase 1: P1 cruza a linha de chegada -> ganha 1 ponto!
     await p1.enviar({"tipo": "cheguei_fim", "tempo": 27.4})
     fim1 = await p1.receber()
@@ -171,6 +198,13 @@ async def testar_multiplayer():
     assert f2_p1["tipo"] == "iniciar_fase" and f2_p1["fase"] == 2
     assert f2_p2["tipo"] == "iniciar_fase" and f2_p2["fase"] == 2
     assert f2_p1["adversario"]["cor"] == "amarelo"
+
+    # Na Fase 2, os itens compartilhados são resetados (moeda 1 volta a estar disponível!)
+    await p2.enviar({"tipo": "coletar_item", "item": "moeda", "id": 1})
+    f2_c2 = await p2.receber()
+    f2_c1 = await p1.receber()
+    assert f2_c2 == {"tipo": "item_coletado", "item": "moeda", "id": 1, "por": "voce"}, f2_c2
+    assert f2_c1 == {"tipo": "item_coletado", "item": "moeda", "id": 1, "por": "adversario"}, f2_c1
 
     # Fase 2: P1 perde as 3 vidas -> P2 ganha o ponto automaticamente!
     await p1.enviar({"tipo": "perdi_vidas"})

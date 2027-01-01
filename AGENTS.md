@@ -17,9 +17,9 @@ Este arquivo resume tudo o que uma IA ou desenvolvedor precisa saber ao abrir o 
 1. **Estética:** Pixel art inspirada nos desenhos em `imagens iniciais/`, paleta **Bauhaus** (Vermelho, Amarelo, Verde, Azul), olhos horizontais `- -` sempre acima da boca `_`, capa em pixel art com profundidade (`public/cubic-jump/assets/capa.jpg`).
 2. **Movimento e Controles:**
    - Corrida automática (*auto-runner*); a personagem fica sempre na região central enquanto o cenário desliza em paralaxe.
-   - PC: `↑`/`W` (pular), `↓`/`S` (agachar). Celular: 2 botões grandes na tela + gestos de arrastar para cima (pular) e para baixo (agachar).
+   - PC: `↑`/`W`/`Espaço` (pular, com **pulo duplo** no ar — máximo 2 pulos seguidos), `↓`/`S` (agachar). Celular: 2 botões grandes na tela + gestos de arrastar para cima (pular / pulo duplo) e para baixo (agachar).
 3. **Obstáculos (3 alturas: chão, médio flutuante, alto flutuante):**
-   - **Pedra (quadrado):** batida frontal joga a personagem para trás (*knockback*), fazendo perder tempo; por cima funciona como plataforma contínua (sem parar).
+   - **Pedra (quadrado):** batida frontal joga a personagem para trás (*knockback*) e tira **1 moeda** (ou **1 vida** com breve invencibilidade se estiver com 0 moedas); por cima funciona como plataforma contínua (sem parar).
    - **Fogo (triângulo flamejante):** encostar tira 1 vida (com breve invencibilidade ao piscar).
 4. **Vidas, Moedas, Loja e Sessão:**
    - Começa com **3 vidas**; **máximo sempre 3 vidas** (corações no mapa são raros e só recuperam vidas perdidas).
@@ -31,9 +31,11 @@ Este arquivo resume tudo o que uma IA ou desenvolvedor precisa saber ao abrir o 
    - 10 fases (~26–38s cada), velocidade crescente e clima/paleta Bauhaus dinâmico por fase.
    - Tela comemorativa entre cada fase (pausada até clicar); tela final especial após a Fase 10 com **todas as 4 personagens** parabenizando.
 6. **Multiplayer Online (2 Jogadores — WebSocket `/ws/cubic-jump`):**
-   - Modos: **Sozinho (1P)**, **Online Aleatório (sorteio)** e **Sala Privada com link (`?sala=CODIGO`)**.
+   - Modos: **Sozinho (1P)**, **Online Aleatório (sorteio)**, **2P contra Bot (`RoboCubo`)** (acessível no menu inicial e também na tela de espera online) e **Sala Privada** (por link `?sala=CODIGO` ou digitando o código da sala no menu inicial).
    - Apelido opcional (até **10 caracteres**, pode ficar em branco).
-   - Mesmo mapa determinístico por `semente`; jogador local em primeiro plano e adversário menor e mais atrás, ambos com linha marcadora colorida abaixo.
+   - Mesmo mapa determinístico por `semente`; adversário corre no mesmo chão e escala do jogador local, sempre desenhado atrás do jogador local, ambos com linha marcadora colorida abaixo.
+   - Moedas e corações (vidas) são **compartilhados** na partida 2P: quem pegar primeiro fica com o item e ele some imediatamente para o adversário.
+   - **Competitividade (turbo de alcance 2P):** enquanto um jogador estiver atrás do adversário (online ou contra Bot), sua velocidade aumenta progressivamente (`+8%` até `+22%`) até alcançá-lo.
    - Quem chega primeiro ganha `1` ponto; se um jogador perder as 3 vidas na fase, o adversário vence a fase imediatamente e ganha o ponto.
    - Ambos avançam juntos entre fases, com aviso visual quando o adversário já está pronto esperando.
 7. **Telemetria (Matomo):**

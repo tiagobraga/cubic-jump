@@ -23,6 +23,12 @@ import {
   verificarExpiracao24h,
 } from "./sessao.js";
 import { ClienteMultiplayer } from "./multiplayer.js";
+import {
+  BotCubicJump,
+  CONFIG_BOT,
+  botComprarCorEntreFases,
+  escolherCorInicialBot,
+} from "./bot.js";
 import { registrarEventoMatomo } from "/matomo.js";
 
 // Referências dos elementos HTML
@@ -43,7 +49,11 @@ const el = {
   inputApelido: document.getElementById("input-apelido"),
   btnSolo: document.getElementById("btn-jogar-solo"),
   btnAleatorio: document.getElementById("btn-jogar-aleatorio"),
+  btnJogarBot: document.getElementById("btn-jogar-bot"),
   btnCriarSala: document.getElementById("btn-criar-sala"),
+  formEntrarSala: document.getElementById("form-entrar-sala"),
+  inputCodigoSala: document.getElementById("input-codigo-sala"),
+  btnEntrarSala: document.getElementById("btn-entrar-sala"),
 
   // Espera online
   tituloEspera: document.getElementById("titulo-espera"),
@@ -54,6 +64,7 @@ const el = {
   btnCopiarLink: document.getElementById("btn-copiar-link"),
   feedbackCopia: document.getElementById("feedback-copia"),
   erroEspera: document.getElementById("erro-espera"),
+  btnTrocarParaBot: document.getElementById("btn-trocar-para-bot"),
   btnCancelarEspera: document.getElementById("btn-cancelar-espera"),
 
   // Jogo e HUD
@@ -107,18 +118,25 @@ let sprites = null;
 let motor = null;
 let eventoInstalarPWA = null;
 let timerToast = null;
+let timerBotPronto = null;
+let botAtual = null;
 
-// Estado da partida em andamento (1P ou 2P)
+// Estado da partida em andamento (1P, 2P online ou 2P contra Bot)
 const partida = {
-  modo: "solo", // 'solo' ou 'online'
+  modo: "solo", // 'solo', 'online' ou 'bot'
   faseAtual: 1,
   vidasAtuais: REGRAS.VIDAS_INICIAIS,
   semente: 2026,
   placar: { voce: 0, adversario: 0 },
   adversario: { apelido: "Adversário", cor: "azul" },
+  botMoedas: 0,
   aguardandoAdversarioProxima: false,
   adversarioEsperando: false,
 };
+
+function ehModo2P() {
+  return partida.modo === "online" || partida.modo === "bot";
+}
 
 // Cliente WebSocket
 const rede = new ClienteMultiplayer({
@@ -173,8 +191,8 @@ function atualizarHUD({ vidas, fase }) {
     el.hudVidas.appendChild(img);
   }
 
-  // Placar 2P
-  if (partida.modo === "online") {
+  // Placar 2P (online ou contra Bot)
+  if (ehModo2P()) {
     el.hudPlacar2p.classList.remove("oculto");
     el.placarVoceNome.textContent = sessao.apelido || "Você";
     el.placarVocePts.textContent = String(partida.placar.voce);
@@ -201,6 +219,8 @@ function limparParametroSalaUrl() {
 }
 
 function voltarAoMenu() {
+  clearTimeout(timerBotPronto);
+  botAtual = null;
   motor?.parar();
   audio.pararMusica();
   if (partida.modo === "online") {
@@ -215,10 +235,12 @@ function voltarAoMenu() {
 }
 
 // ============================================================================
-// FLUXO DO MODO 1 JOGADOR (SOLO)
+// FLUXO DO MODO 1 JOGADOR (SOLO) E MODO 2P CONTRA BOT
 // ============================================================================
 function iniciarModoSolo(faseInicial = 1) {
   checarSessaoAntesDeAcao();
+  clearTimeout(timerBotPronto);
+  botAtual = null;
   partida.modo = "solo";
   partida.faseAtual = faseInicial;
   partida.vidasAtuais = REGRAS.VIDAS_INICIAIS;
@@ -227,13 +249,53 @@ function iniciarModoSolo(faseInicial = 1) {
   iniciarFaseAtual();
 }
 
+function iniciarModoBot() {
+  checarSessaoAntesDeAcao();
+  clearTimeout(timerBotPronto);
+
+  // Se estava esperando na fila online ou sala privada, desconecta primeiro
+  const estavaOnline = partida.modo === "online";
+  partida.modo = "bot";
+  if (estavaOnline) {
+    rede.sairDaSala();
+  }
+
+  partida.faseAtual = 1;
+  partida.vidasAtuais = REGRAS.VIDAS_INICIAIS;
+  partida.semente = Math.floor(Math.random() * 900000) + 10000;
+  partida.placar = { voce: 0, adversario: 0 };
+  partida.botMoedas = 0;
+  partida.adversario = {
+    apelido: CONFIG_BOT.APELIDO,
+    cor: escolherCorInicialBot(sessao.corAtual),
+  };
+  partida.adversarioEsperando = false;
+  partida.aguardandoAdversarioProxima = false;
+
+  limparParametroSalaUrl();
+  registrarEventoMatomo("CubicJump", "Partida Iniciada", "bot_2p");
+  mostrarToast(`Corrida 2P contra ${partida.adversario.apelido}! 🤖`, 2200);
+  iniciarFaseAtual();
+}
+
 function iniciarFaseAtual() {
   checarSessaoAntesDeAcao();
+  clearTimeout(timerBotPronto);
   const mapa = gerarMapaDaFase(partida.faseAtual, partida.semente);
 
-  // No modo 2P, cada fase começa com 3 vidas cheias para uma disputa justa!
-  const vidasInicio =
-    partida.modo === "online" ? REGRAS.VIDAS_INICIAIS : partida.vidasAtuais;
+  // No modo 2P (online ou Bot), cada fase começa com 3 vidas cheias!
+  const vidasInicio = ehModo2P() ? REGRAS.VIDAS_INICIAIS : partida.vidasAtuais;
+
+  if (partida.modo === "bot") {
+    botAtual = new BotCubicJump({
+      mapa,
+      corId: partida.adversario.cor,
+      apelido: partida.adversario.apelido,
+      moedas: partida.botMoedas,
+    });
+  } else {
+    botAtual = null;
+  }
 
   mostrarTela("jogo");
   atualizarHUD({ vidas: vidasInicio, fase: partida.faseAtual });
@@ -244,15 +306,94 @@ function iniciarFaseAtual() {
     corId: sessao.corAtual,
     apelido: sessao.apelido,
     vidas: vidasInicio,
-    modoMultiplayer: partida.modo === "online",
-    adversarioInicial:
-      partida.modo === "online"
-        ? {
-            corId: partida.adversario.cor,
-            apelido: partida.adversario.apelido,
-          }
-        : null,
+    modoMultiplayer: ehModo2P(),
+    adversarioInicial: ehModo2P()
+      ? {
+          corId: partida.adversario.cor,
+          apelido: partida.adversario.apelido,
+        }
+      : null,
+    bot: botAtual,
   });
+}
+
+function encerrarFaseModoBot({ vencedor, motivo }) {
+  motor?.parar();
+  audio.pararMusica();
+
+  if (botAtual) {
+    partida.botMoedas = botAtual.moedas;
+    botAtual = null;
+  }
+
+  if (vencedor === "voce") {
+    partida.placar.voce += 1;
+  } else {
+    partida.placar.adversario += 1;
+  }
+
+  const nomeVoce = sessao.apelido || "Você";
+  const nomeBot = partida.adversario.apelido || CONFIG_BOT.APELIDO;
+  const textoPlacar = `Placar: ${nomeVoce} ${partida.placar.voce} × ${partida.placar.adversario} ${nomeBot}`;
+
+  if (partida.faseAtual >= FASES.length) {
+    registrarEventoMatomo("CubicJump", "Jogo Zerado", "bot_2p");
+    let titulo = "FIM DAS 10 FASES! EMPATE ÉPICO! 🏆";
+    if (partida.placar.voce > partida.placar.adversario) {
+      titulo = `PARABÉNS, ${nomeVoce.toUpperCase()}! VOCÊ VENCEU O BOT! 🏆`;
+    } else if (partida.placar.adversario > partida.placar.voce) {
+      titulo = `${nomeBot.toUpperCase()} VENCEU A DISPUTA! 🤖🎉`;
+    }
+    abrirTelaVitoriaFinal(
+      textoPlacar,
+      titulo,
+      "Todas as 4 personagens estão comemorando a disputa épica das 10 fases!"
+    );
+    return;
+  }
+
+  // Bot pode comprar uma cor nova na loja entre fases com as moedas que coletou!
+  const compraBot = botComprarCorEntreFases(
+    partida.adversario.cor,
+    sessao.corAtual,
+    partida.botMoedas
+  );
+  let avisoCompraBot = "";
+  if (compraBot.comprou) {
+    partida.adversario.cor = compraBot.cor;
+    partida.botMoedas = compraBot.moedas;
+    avisoCompraBot = ` (${nomeBot} comprou a cor ${compraBot.nomeCor} na loja!)`;
+  }
+
+  let titulo = `Fase ${partida.faseAtual} Encerrada!`;
+  let subtitulo = "";
+  if (vencedor === "voce") {
+    audio.tocarFaseCompleta();
+    titulo = `Você venceu a Fase ${partida.faseAtual}! (+1 ponto) 🎉`;
+    subtitulo =
+      motivo === "sem_vidas"
+        ? `${nomeBot} perdeu as 3 vidas! Você levou o ponto da fase.${avisoCompraBot}`
+        : `Você chegou primeiro na linha de chegada! Descanse ou compre uma cor.${avisoCompraBot}`;
+  } else {
+    audio.tocarGameOver();
+    titulo = `${nomeBot} venceu a Fase ${partida.faseAtual}!`;
+    subtitulo =
+      motivo === "sem_vidas"
+        ? `Você perdeu as 3 vidas nesta fase. Na próxima você volta com 3 vidas cheias!${avisoCompraBot}`
+        : `${nomeBot} chegou primeiro! Prepare-se para virar o jogo na próxima fase.${avisoCompraBot}`;
+  }
+
+  partida.adversarioEsperando = false;
+  abrirTelaEntreFases({ titulo, subtitulo, textoPlacar });
+
+  // Simula o Bot clicando "Pronto" depois de 1,4 segundo
+  clearTimeout(timerBotPronto);
+  timerBotPronto = setTimeout(() => {
+    if (partida.modo === "bot" && el.telas.entreFases.classList.contains("ativa")) {
+      partida.adversarioEsperando = true;
+      atualizarAvisoAdversarioPronto();
+    }
+  }, 1400);
 }
 
 function aoConcluirFaseLocal(resultado) {
@@ -262,6 +403,11 @@ function aoConcluirFaseLocal(resultado) {
   if (partida.modo === "online") {
     rede.notificarChegada(resultado.tempo);
     mostrarToast("Você chegou ao final! Aguardando confirmação da fase...", 2000);
+    return;
+  }
+
+  if (partida.modo === "bot") {
+    encerrarFaseModoBot({ vencedor: "voce", motivo: "chegada" });
     return;
   }
 
@@ -287,6 +433,12 @@ function aoPerderTodasVidasLocal() {
     audio.tocarDano();
     rede.notificarSemVidas();
     mostrarToast("Você perdeu as 3 vidas nesta fase!");
+    return;
+  }
+
+  if (partida.modo === "bot") {
+    audio.tocarDano();
+    encerrarFaseModoBot({ vencedor: "adversario", motivo: "sem_vidas" });
     return;
   }
 
@@ -376,7 +528,10 @@ function abrirTelaEntreFases({ titulo, subtitulo, textoPlacar }) {
 }
 
 function atualizarAvisoAdversarioPronto() {
-  if (partida.modo === "online" && partida.adversarioEsperando) {
+  if (ehModo2P() && partida.adversarioEsperando) {
+    const nome = partida.adversario.apelido || "Seu adversário";
+    el.avisoAdversarioPronto.textContent =
+      `⚡ ${nome} já clicou e está esperando você para a próxima fase!`;
     el.avisoAdversarioPronto.classList.remove("oculto");
   } else {
     el.avisoAdversarioPronto.classList.add("oculto");
@@ -433,7 +588,8 @@ async function iniciarCriarSala() {
   partida.modo = "online";
   registrarEventoMatomo("CubicJump", "Partida Iniciada", "sala_privada");
   el.tituloEspera.textContent = "Sala Privada Criada!";
-  el.descricaoEspera.textContent = "Envie o link abaixo para o seu amigo entrar na mesma corrida:";
+  el.descricaoEspera.textContent =
+    "Envie o código ou o link abaixo para o seu amigo entrar na mesma corrida:";
   el.blocoConvite.classList.add("oculto");
   el.erroEspera.classList.add("oculto");
   el.feedbackCopia.textContent = "";
@@ -446,10 +602,10 @@ async function iniciarCriarSala() {
   }
 }
 
-async function entrarEmSalaPorConvite(codigo) {
+async function entrarEmSalaPorConvite(codigo, origem = "convite_link") {
   checarSessaoAntesDeAcao();
   partida.modo = "online";
-  registrarEventoMatomo("CubicJump", "Partida Iniciada", "convite_link");
+  registrarEventoMatomo("CubicJump", "Partida Iniciada", origem);
   el.tituloEspera.textContent = `Entrando na sala ${codigo}...`;
   el.descricaoEspera.textContent = "Conectando com o seu amigo!";
   el.blocoConvite.classList.add("oculto");
@@ -490,12 +646,17 @@ function tratarMensagemRede(msg) {
       partida.adversario = msg.adversario || { apelido: "2P", cor: "azul" };
       partida.adversarioEsperando = false;
       partida.aguardandoAdversarioProxima = false;
+      if (el.inputCodigoSala) el.inputCodigoSala.value = "";
       limparParametroSalaUrl();
       iniciarFaseAtual();
       break;
 
     case "estado_adversario":
       motor?.atualizarAdversario(msg);
+      break;
+
+    case "item_coletado":
+      motor?.processarItemColetadoRede(msg);
       break;
 
     case "adversario_cor":
@@ -575,7 +736,9 @@ function configurarControles() {
     if (!el.telas.jogo.classList.contains("ativa")) return;
     if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") {
       e.preventDefault();
-      motor?.solicitarPulo();
+      if (!e.repeat) {
+        motor?.solicitarPulo();
+      }
     } else if (e.code === "ArrowDown" || e.code === "KeyS") {
       e.preventDefault();
       motor?.definirAgachar(true);
@@ -706,7 +869,33 @@ function configurarEventosUI() {
 
   el.btnSolo.addEventListener("click", () => iniciarModoSolo(1));
   el.btnAleatorio.addEventListener("click", iniciarOnlineAleatorio);
+  el.btnJogarBot.addEventListener("click", iniciarModoBot);
+  el.btnTrocarParaBot.addEventListener("click", iniciarModoBot);
   el.btnCriarSala.addEventListener("click", iniciarCriarSala);
+
+  el.inputCodigoSala.addEventListener("input", () => {
+    el.inputCodigoSala.value = el.inputCodigoSala.value
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 8);
+  });
+
+  el.formEntrarSala.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const codigo = el.inputCodigoSala.value
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 8);
+    el.inputCodigoSala.value = codigo;
+
+    if (codigo.length < 4) {
+      mostrarToast("Digite o código da sala (ex.: AB34K).");
+      el.inputCodigoSala.focus();
+      return;
+    }
+
+    entrarEmSalaPorConvite(codigo, "codigo_sala");
+  });
 
   el.btnCopiarLink.addEventListener("click", async () => {
     const link = el.inputLinkSala.value;
@@ -769,9 +958,19 @@ async function inicializar() {
       salvarSessao(sessao);
       atualizarResumoMenu();
     },
+    onPerderMoeda: () => {
+      if (sessao.moedas <= 0) return false;
+      sessao.moedas -= 1;
+      salvarSessao(sessao);
+      atualizarResumoMenu();
+      return true;
+    },
     onEnviarEstadoRede: (estado) => rede.enviarEstadoJogador(estado),
+    onColetarItemRede: (item, id) => rede.notificarColetaItem(item, id),
     onFaseConcluida: aoConcluirFaseLocal,
     onSemVidas: aoPerderTodasVidasLocal,
+    onBotChegouFim: () => encerrarFaseModoBot({ vencedor: "adversario", motivo: "chegada" }),
+    onBotSemVidas: () => encerrarFaseModoBot({ vencedor: "voce", motivo: "sem_vidas" }),
   });
 
   // Se a pessoa abriu o jogo por um link de convite (?sala=XXXX), entra direto!

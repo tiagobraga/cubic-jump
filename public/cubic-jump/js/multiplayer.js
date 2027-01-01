@@ -119,6 +119,10 @@ export class ClienteMultiplayer {
     this.enviar({ tipo: "estado_jogador", ...estado });
   }
 
+  notificarColetaItem(item, id) {
+    this.enviar({ tipo: "coletar_item", item, id });
+  }
+
   notificarPerfil({ apelido, cor }) {
     this.enviar({ tipo: "atualizar_perfil", apelido, cor });
   }

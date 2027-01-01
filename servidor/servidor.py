@@ -148,6 +148,7 @@ class SalaPartida:
         self.pontos = [0, 0]
         self.fase_encerrada = False
         self.prontos = [False, False]
+        self.itens_coletados = set()  # (tipo_item, id_item) já pegos na fase atual
         criador.sala = self
         criador.slot = 0
 
@@ -202,6 +203,7 @@ class GerenciadorMultiplayer:
     async def iniciar_fase_da_sala(self, sala, primeiro_inicio=False):
         sala.fase_encerrada = False
         sala.prontos = [False, False]
+        sala.itens_coletados.clear()
         tipo_evento = "partida_encontrada" if primeiro_inicio else "iniciar_fase"
 
         for idx in (0, 1):
@@ -350,6 +352,46 @@ class GerenciadorMultiplayer:
                     await adv.enviar_json(
                         {"tipo": "adversario_cor", "cor": conn.cor, "apelido": conn.apelido}
                     )
+
+        elif tipo == "coletar_item":
+            sala = conn.sala
+            if not sala or sala.fase_encerrada:
+                return
+            item = msg.get("item")
+            item_id = msg.get("id")
+            if item not in ("moeda", "vida") or not isinstance(item_id, int):
+                return
+            chave = (item, item_id)
+            if chave in sala.itens_coletados:
+                await conn.enviar_json(
+                    {
+                        "tipo": "item_coletado",
+                        "item": item,
+                        "id": item_id,
+                        "por": "adversario",
+                    }
+                )
+                return
+
+            sala.itens_coletados.add(chave)
+            await conn.enviar_json(
+                {
+                    "tipo": "item_coletado",
+                    "item": item,
+                    "id": item_id,
+                    "por": "voce",
+                }
+            )
+            adv = sala.outro(conn.slot)
+            if adv and not adv.fechada:
+                await adv.enviar_json(
+                    {
+                        "tipo": "item_coletado",
+                        "item": item,
+                        "id": item_id,
+                        "por": "adversario",
+                    }
+                )
 
         elif tipo == "cheguei_fim":
             sala = conn.sala
