@@ -39,11 +39,25 @@ export const FISICA = {
   VELOCIDADE_RECUO_PEDRA: 380, // Força do recuo para trás (faz perder tempo!)
   TEMPO_INVENCIVEL_FOGO: 1.35, // Segundos piscando sem perder outra vida seguida
 
-  // Competitividade no modo 2P: quem está atrás corre mais rápido até alcançar!
-  DISTANCIA_TURBO_2P: 18, // Só ativa quando está pelo menos 18px atrás do adversário
-  DISTANCIA_MAX_TURBO_2P: 360, // Distância onde o bônus chega ao máximo
+  // Competitividade no modo 2P: quem está muito atrás corre mais rápido até alcançar!
+  DISTANCIA_TURBO_2P: 135, // Ativa quando fica ~2,5 cubos atrás (sem anular a troca de 5s!)
+  DISTANCIA_MAX_TURBO_2P: 380, // Distância onde o bônus chega ao máximo
   BONUS_VELOCIDADE_ATRAS_MIN: 0.08, // +8% de velocidade ao ficar atrás
   BONUS_VELOCIDADE_ATRAS_MAX: 0.22, // Até +22% quando estiver mais distante atrás
+
+  // Variação de velocidade no modo 2P: alterna de 5 em 5 segundos quem fica um pouco mais rápido!
+  INTERVALO_TURNO_VELOCIDADE_2P: 5, // Duração de cada turno em segundos
+  BONUS_TURNO_VELOCIDADE_2P: 0.06, // +6% de velocidade no seu turno rápido
+  RETA_FINAL_JUSTA_2P: 0.9, // Nos últimos 10% da fase (a partir de 90%), desliga o bônus para chegada justa!
+
+  // Separação visual sutil no modo 2P online quando exatamente empatados
+  FOLGA_VISUAL_EMPATE_2P: 24, // Deslocamento sutil (~meio cubo) só quando empatados
+  ALCANCE_VISUAL_EMPATE_2P: 70, // Distância onde o deslocamento visual some completamente
+
+  // Contagem regressiva de largada ("3, 2, 1, VAI!")
+  PASSOS_LARGADA: 3, // Conta 3, 2, 1 antes de começar a correr
+  DURACAO_PASSO_LARGADA: 0.7, // Duração de cada número em segundos (2,1s no total)
+  DURACAO_AVISO_VAI: 0.55, // Quanto tempo o "VAI!" fica visível já correndo
 };
 
 // Obstáculos: Pedra (quadrado) e Fogo (triângulo) nos 3 níveis de altura
@@ -299,4 +313,37 @@ export function calcularMultiplicadorVelocidade2P(xProprio, xAdversario) {
     FISICA.BONUS_VELOCIDADE_ATRAS_MIN +
     proporcao * (FISICA.BONUS_VELOCIDADE_ATRAS_MAX - FISICA.BONUS_VELOCIDADE_ATRAS_MIN);
   return 1 + bonus;
+}
+
+/**
+ * Alterna a velocidade no modo 2P de 5 em 5 segundos:
+ * - Primeiros 5s (turno 0): adversário/Bot (slot 1) um pouco mais rápido; você (slot 0) normal.
+ * - Próximos 5s (turno 1): você (slot 0) um pouco mais rápido; adversário/Bot (slot 1) normal.
+ * - Nos últimos 10% da fase (reta final), desliga para a chegada ser 100% justa!
+ */
+export function obterTurnoVelocidade2P(tempoFase, slotJogador = 0, emRetaFinal = false) {
+  if (emRetaFinal) {
+    return {
+      ativo: false,
+      emRetaFinal: true,
+      meuTurno: false,
+      slotMaisRapido: -1,
+      bonus: 0,
+      segundosRestantes: 0,
+    };
+  }
+  const tempo = Math.max(0, tempoFase || 0);
+  const intervalo = FISICA.INTERVALO_TURNO_VELOCIDADE_2P;
+  const indiceTurno = Math.floor(tempo / intervalo);
+  const slotMaisRapido = indiceTurno % 2 === 0 ? 1 : 0;
+  const meuTurno = slotJogador === slotMaisRapido;
+  const segundosRestantes = Math.max(1, Math.ceil(intervalo - (tempo % intervalo)));
+  return {
+    ativo: true,
+    emRetaFinal: false,
+    meuTurno,
+    slotMaisRapido,
+    bonus: meuTurno ? FISICA.BONUS_TURNO_VELOCIDADE_2P : 0,
+    segundosRestantes,
+  };
 }

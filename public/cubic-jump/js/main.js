@@ -124,6 +124,7 @@ let botAtual = null;
 // Estado da partida em andamento (1P, 2P online ou 2P contra Bot)
 const partida = {
   modo: "solo", // 'solo', 'online' ou 'bot'
+  slotJogador: 0, // 0 ou 1 (sincroniza o turno de velocidade 5s no 2P online e Bot)
   faseAtual: 1,
   vidasAtuais: REGRAS.VIDAS_INICIAIS,
   semente: 2026,
@@ -244,6 +245,7 @@ function iniciarModoSolo(faseInicial = 1) {
   botAtual = null;
   partida.modo = "solo";
   partida.faseAtual = faseInicial;
+  partida.slotJogador = 0;
   partida.vidasAtuais = REGRAS.VIDAS_INICIAIS;
   partida.semente = Math.floor(Math.random() * 900000) + 10000;
   registrarEventoMatomo("CubicJump", "Partida Iniciada", "solo");
@@ -262,6 +264,7 @@ function iniciarModoBot() {
   }
 
   partida.faseAtual = 1;
+  partida.slotJogador = 0;
   partida.vidasAtuais = REGRAS.VIDAS_INICIAIS;
   partida.semente = Math.floor(Math.random() * 900000) + 10000;
   partida.placar = { voce: 0, adversario: 0 };
@@ -300,7 +303,7 @@ function iniciarFaseAtual() {
 
   mostrarTela("jogo");
   atualizarHUD({ vidas: vidasInicio, fase: partida.faseAtual });
-  audio.iniciarMusica(partida.faseAtual);
+  audio.pararMusica();
 
   motor.iniciarFase({
     mapa,
@@ -308,6 +311,7 @@ function iniciarFaseAtual() {
     apelido: sessao.apelido,
     vidas: vidasInicio,
     modoMultiplayer: ehModo2P(),
+    slotJogador: partida.slotJogador ?? 0,
     adversarioInicial: ehModo2P()
       ? {
           corId: partida.adversario.cor,
@@ -644,6 +648,7 @@ function tratarMensagemRede(msg) {
     case "partida_encontrada":
     case "iniciar_fase":
       partida.modo = "online";
+      partida.slotJogador = msg.slot ?? 0;
       partida.faseAtual = msg.fase || 1;
       partida.semente = msg.semente || 2026;
       partida.inicioServidorMs = msg.inicioEm ?? null;
@@ -973,6 +978,11 @@ async function inicializar() {
     onEnviarEstadoRede: (estado) => rede.enviarEstadoJogador(estado),
     onColetarItemRede: (item, id) => rede.notificarColetaItem(item, id),
     onFaseConcluida: aoConcluirFaseLocal,
+    onLargada: () => {
+      if (motor?.rodando) {
+        audio.iniciarMusica(partida.faseAtual);
+      }
+    },
     onSemVidas: aoPerderTodasVidasLocal,
     onBotChegouFim: () => encerrarFaseModoBot({ vencedor: "adversario", motivo: "chegada" }),
     onBotSemVidas: () => encerrarFaseModoBot({ vencedor: "voce", motivo: "sem_vidas" }),

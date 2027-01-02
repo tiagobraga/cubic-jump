@@ -14,6 +14,7 @@ import {
   REGRAS,
   TELA,
   calcularMultiplicadorVelocidade2P,
+  obterTurnoVelocidade2P,
 } from "./configuracoes.js";
 
 function colideRetangulo(a, b) {
@@ -32,6 +33,11 @@ export const CONFIG_BOT = {
   CHANCE_ERRO_FINAL: 0.05, // Na Fase 10, fica bem esperto (~5% de erro)
   CHANCE_BUSCAR_MOEDA: 0.65, // Chance de pular para disputar moedas com você
   TEMPO_FOCO_APOS_ERRO: 1.8, // Após errar, foca 100% por 1.8s para sair do erro e voltar à corrida
+  // Quando vocês estão empatados, o Bot fica um pouquinho atrás para não ficar grudado!
+  DISTANCIA_ATRAS_EMPATE: 74, // Pixels atrás de você quando empatados (~1 cubo + folga)
+  MARGEM_EMPATE_FRENTE: 46, // Se estiver quase empatado um tiquinho à frente, também recua
+  REDUCAO_VELOCIDADE_EMPATE: 0.1, // Reduz até 10% a velocidade para desgrudar suavemente
+  MARGEM_EMPATE_CHEGADA: 36, // Se cruzarem a linha de chegada empatados/colados, você ganha!
 };
 
 /**
@@ -73,7 +79,7 @@ export class BotCubicJump {
     this.vidas = REGRAS.VIDAS_INICIAIS;
 
     this.estado = {
-      xMundo: 0,
+      xMundo: -CONFIG_BOT.DISTANCIA_ATRAS_EMPATE,
       y: TELA.Y_CHAO - FISICA.ALTURA_EM_PE,
       vy: 0,
       largura: FISICA.LARGURA_EM_PE,
@@ -274,6 +280,47 @@ export class BotCubicJump {
   }
 
   /**
+   * Calcula o multiplicador de velocidade do Bot em relação ao jogador:
+   * - A cada 5 segundos alterna quem corre um pouco mais rápido (+6% no turno do Bot).
+   * - Se ficar muito atrás, ganha o turbo 2P até encostar na distância de empate.
+   * - Se estiver empatado fora do seu turno rápido, desacelera suavemente
+   *   para ficar sempre um pouco atrás de você!
+   * - Se abrir boa vantagem na frente (ex.: você bateu na pedra), corre normal + turno.
+   */
+  _calcularMultiplicadorVelocidade(
+    xAdversario,
+    adversarioEmRecuo = false,
+    turnoBot = null
+  ) {
+    if (xAdversario === undefined || this.estado.tempoRecuo > 0) {
+      return 1;
+    }
+
+    const bonusTurno = turnoBot?.bonus || 0;
+    const xAlvoEmpate = xAdversario - CONFIG_BOT.DISTANCIA_ATRAS_EMPATE;
+    const xBot = this.estado.xMundo;
+
+    // 1. Muito atrás do ponto de empate -> ativa o turbo para alcançar até ficar logo atrás
+    if (xBot < xAlvoEmpate) {
+      return calcularMultiplicadorVelocidade2P(xBot, xAlvoEmpate) + bonusTurno;
+    }
+
+    // 2. Empatados -> no turno rápido do Bot ele corre mais rápido; no turno normal recua um pouco atrás
+    const limiteFrenteEmpate = xAdversario + CONFIG_BOT.MARGEM_EMPATE_FRENTE;
+    if (!adversarioEmRecuo && xBot <= limiteFrenteEmpate) {
+      if (turnoBot?.meuTurno) {
+        return 1 + bonusTurno;
+      }
+      const excesso = xBot - xAlvoEmpate;
+      const proporcao = Math.min(1, excesso / CONFIG_BOT.DISTANCIA_ATRAS_EMPATE);
+      return 1 - CONFIG_BOT.REDUCAO_VELOCIDADE_EMPATE * proporcao;
+    }
+
+    // 3. Claramente na frente -> mantém velocidade normal da fase + turno de 5s
+    return 1 + bonusTurno;
+  }
+
+  /**
    * Atualiza um quadro da simulação do Bot.
    * Retorna: "chegada", "sem_vidas" ou null.
    */
@@ -282,11 +329,17 @@ export class BotCubicJump {
     if (b.finalizado || this.vidas <= 0) return null;
 
     const velFase = this.mapa.fase.velocidade;
-    // Competitividade 2P: se o Bot estiver atrás do jogador, também ganha bônus de velocidade!
-    const multVelocidade =
-      callbacks.xAdversario !== undefined && b.tempoRecuo <= 0
-        ? calcularMultiplicadorVelocidade2P(b.xMundo, callbacks.xAdversario)
-        : 1;
+    // Competitividade 2P + turno alternado de 5s (Bot = slot 1, desligado nos últimos 10%) + efeito de empate
+    const turnoBot = obterTurnoVelocidade2P(
+      callbacks.tempoFase ?? 0,
+      1,
+      Boolean(callbacks.emRetaFinal)
+    );
+    const multVelocidade = this._calcularMultiplicadorVelocidade(
+      callbacks.xAdversario,
+      callbacks.adversarioEmRecuo,
+      turnoBot
+    );
     const velAtual = velFase * multVelocidade;
 
     if (b.tempoInvencivel > 0) b.tempoInvencivel = Math.max(0, b.tempoInvencivel - dt);
@@ -354,7 +407,10 @@ export class BotCubicJump {
 
     if (b.tempoRecuo > 0) {
       b.tempoRecuo = Math.max(0, b.tempoRecuo - dt);
-      b.xMundo = Math.max(0, b.xMundo - FISICA.VELOCIDADE_RECUO_PEDRA * dt);
+      b.xMundo = Math.max(
+        -CONFIG_BOT.DISTANCIA_ATRAS_EMPATE,
+        b.xMundo - FISICA.VELOCIDADE_RECUO_PEDRA * dt
+      );
     } else {
       b.xMundo += velAtual * dt;
     }

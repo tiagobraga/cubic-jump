@@ -15,8 +15,10 @@ import {
   TELA,
   calcularMultiplicadorVelocidade2P,
   obterCorPorId,
+  obterTurnoVelocidade2P,
 } from "./configuracoes.js";
 import { desenharCenarioBauhaus, desenharLinhaChegada } from "./cenario.js";
+import { CONFIG_BOT } from "./bot.js";
 
 function colideRetangulo(a, b) {
   return (
@@ -47,6 +49,9 @@ export class MotorCubicJump {
     // Estado da corrida atual
     this.mapa = null;
     this.tempoFase = 0;
+    this.contagemLargada = 0;
+    this.ultimoNumeroContagem = 0;
+    this.tempoAvisoVai = 0;
     this.tremorTela = 0;
     this.particulas = [];
     this.textosFlutuantes = [];
@@ -57,6 +62,7 @@ export class MotorCubicJump {
     this.vidas = REGRAS.VIDAS_INICIAIS;
     this.moedasNaFase = 0;
     this.modoMultiplayer = false;
+    this.slotJogador = 0;
 
     this.jogador = this._criarEstadoJogador();
 
@@ -108,6 +114,7 @@ export class MotorCubicJump {
     apelido,
     vidas,
     modoMultiplayer = false,
+    slotJogador = 0,
     adversarioInicial = null,
     bot = null,
     inicioServidorMs = null,
@@ -121,9 +128,13 @@ export class MotorCubicJump {
     this.vidas = Math.max(1, Math.min(REGRAS.VIDAS_MAXIMAS, vidas ?? REGRAS.VIDAS_INICIAIS));
     this.moedasNaFase = 0;
     this.modoMultiplayer = modoMultiplayer;
+    this.slotJogador = slotJogador;
     this.bot = bot;
 
     this.tempoFase = 0;
+    this.contagemLargada = FISICA.PASSOS_LARGADA * FISICA.DURACAO_PASSO_LARGADA;
+    this.ultimoNumeroContagem = FISICA.PASSOS_LARGADA;
+    this.tempoAvisoVai = 0;
     this.tremorTela = 0;
     this.particulas = [];
     this.textosFlutuantes = [];
@@ -137,6 +148,9 @@ export class MotorCubicJump {
     this.inicioServidorMs = modoMultiplayer && !bot ? inicioServidorMs : null;
     this.tempoEsperaLargada = 0;
     this.largadaLiberada = this.inicioServidorMs === null;
+    if (this.largadaLiberada) {
+      this.audio?.tocarContagem(false);
+    }
 
     this.controles.pularPressionado = false;
     this.controles.agacharSegurado = false;
@@ -194,13 +208,16 @@ export class MotorCubicJump {
 
   // --- Ações de controle (teclado, botões e gestos touch) ---
   solicitarPulo() {
-    if (!this.rodando || this.pausado || this.jogador.finalizado) return;
+    if (!this.rodando || this.pausado || this.jogador.finalizado || this.contagemLargada > 0) {
+      return;
+    }
     this.jogador.bufferPulo = FISICA.BUFFER_PULO;
     // Se estava agachado por gesto rápido, libera ao pular
     this.controles.tempoAgacharGesto = 0;
   }
 
   definirAgachar(ativo) {
+    if (ativo && this.contagemLargada > 0) return;
     this.controles.agacharSegurado = Boolean(ativo);
     if (ativo && this.rodando && !this.pausado) {
       this.audio?.tocarAgachar();
@@ -208,7 +225,7 @@ export class MotorCubicJump {
   }
 
   acionarAgacharPorGesto() {
-    if (!this.rodando || this.pausado) return;
+    if (!this.rodando || this.pausado || this.contagemLargada > 0) return;
     this.controles.tempoAgacharGesto = 0.65;
     this.audio?.tocarAgachar();
   }
@@ -324,6 +341,14 @@ export class MotorCubicJump {
     return true;
   }
 
+  _estaNaRetaFinal2P() {
+    if (!this.modoMultiplayer || !this.mapa) return false;
+    const xLider = this.adversario
+      ? Math.max(this.jogador.xMundo, this.adversario.xMundo)
+      : this.jogador.xMundo;
+    return xLider >= this.mapa.distanciaTotal * FISICA.RETA_FINAL_JUSTA_2P;
+  }
+
   _atualizar(dt) {
     // Aguarda o instante exato de largada sincronizada no modo 2P online (~350ms)
     if (!this.largadaLiberada) {
@@ -336,14 +361,41 @@ export class MotorCubicJump {
         agoraServ >= this.inicioServidorMs
       ) {
         this.largadaLiberada = true;
+        this.audio?.tocarContagem(false);
       } else {
         return;
       }
     }
 
+    // Contagem regressiva antes da largada ("3, 2, 1, VAI!")
+    if (this.contagemLargada > 0) {
+      this.contagemLargada = Math.max(0, this.contagemLargada - dt);
+      if (this.contagemLargada <= 0) {
+        this.ultimoNumeroContagem = 0;
+        this.tempoAvisoVai = FISICA.DURACAO_AVISO_VAI;
+        this.audio?.tocarContagem(true);
+        this.callbacks.onLargada?.();
+      } else {
+        const numeroAtual = Math.min(
+          FISICA.PASSOS_LARGADA,
+          Math.max(1, Math.ceil(this.contagemLargada / FISICA.DURACAO_PASSO_LARGADA))
+        );
+        if (numeroAtual < this.ultimoNumeroContagem) {
+          this.ultimoNumeroContagem = numeroAtual;
+          this.audio?.tocarContagem(false);
+        }
+      }
+      return;
+    }
+
+    if (this.tempoAvisoVai > 0) {
+      this.tempoAvisoVai = Math.max(0, this.tempoAvisoVai - dt);
+    }
+
     const j = this.jogador;
     const velFase = this.mapa.fase.velocidade;
     let eventoImportanteRede = false;
+    const emRetaFinal = this._estaNaRetaFinal2P();
 
     this.tempoFase += dt;
     if (this.tremorTela > 0) this.tremorTela = Math.max(0, this.tremorTela - dt * 28);
@@ -434,8 +486,13 @@ export class MotorCubicJump {
     const baseAnterior = yAnterior + j.altura;
 
     let multVelocidade = 1;
-    if (this.modoMultiplayer && this.adversario?.recebeuSync && j.tempoRecuo <= 0) {
-      multVelocidade = calcularMultiplicadorVelocidade2P(j.xMundo, this.adversario.xMundo);
+    if (this.modoMultiplayer && this.adversario && j.tempoRecuo <= 0) {
+      if (this.adversario.recebeuSync) {
+        multVelocidade = calcularMultiplicadorVelocidade2P(j.xMundo, this.adversario.xMundo);
+      }
+      // Variação de velocidade de 5 em 5 segundos (desliga nos últimos 10% para chegada justa!)
+      const turnoVel = obterTurnoVelocidade2P(this.tempoFase, this.slotJogador, emRetaFinal);
+      multVelocidade += turnoVel.bonus;
     }
     j.multiplicadorTurbo = multVelocidade;
 
@@ -592,6 +649,9 @@ export class MotorCubicJump {
     if (this.bot) {
       const eventoBot = this.bot.atualizar(dt, {
         xAdversario: j.xMundo,
+        adversarioEmRecuo: j.tempoRecuo > 0,
+        tempoFase: this.tempoFase,
+        emRetaFinal,
         onBotPegouItem: (tipoItem, item) => {
           const cameraX = j.xMundo - TELA.POSICAO_X_PERSONAGEM;
           const xTela = item.x - cameraX + item.largura / 2;
@@ -613,6 +673,20 @@ export class MotorCubicJump {
         return;
       }
       if (eventoBot === "chegada" && !j.finalizado) {
+        // Se você e o Bot chegarem empatados (no mesmo quadro ou coladinhos na linha), você vence!
+        const empatadoNaChegada =
+          j.xMundo >= this.mapa.distanciaTotal - CONFIG_BOT.MARGEM_EMPATE_CHEGADA;
+        if (empatadoNaChegada) {
+          j.finalizado = true;
+          this.parar();
+          this.callbacks.onFaseConcluida?.({
+            motivo: "chegada",
+            tempo: this.tempoFase,
+            vidasRestantes: this.vidas,
+            moedasNaFase: this.moedasNaFase,
+          });
+          return;
+        }
         this.parar();
         this.callbacks.onBotChegouFim?.({ tempo: this.tempoFase });
         return;
@@ -950,17 +1024,9 @@ export class MotorCubicJump {
     // 9. Barra de progresso da fase no topo do canvas (com os dois jogadores no 2P!)
     this._desenharBarraProgresso(ctx);
 
-    // 10. Breve aviso visual durante a sincronização da largada 2P (~350ms)
-    if (!this.largadaLiberada) {
-      ctx.fillStyle = "rgba(20, 25, 38, 0.85)";
-      ctx.fillRect(TELA.LARGURA / 2 - 140, TELA.ALTURA / 2 - 36, 280, 62);
-      ctx.strokeStyle = "#F0B917";
-      ctx.lineWidth = 4;
-      ctx.strokeRect(TELA.LARGURA / 2 - 140, TELA.ALTURA / 2 - 36, 280, 62);
-      ctx.fillStyle = "#F0B917";
-      ctx.font = "bold 24px 'Courier New', monospace";
-      ctx.textAlign = "center";
-      ctx.fillText("PREPARE-SE!", TELA.LARGURA / 2, TELA.ALTURA / 2 + 4);
+    // 10. Contagem regressiva "3, 2, 1, VAI!" (sincronizada pelo servidor no 2P online!)
+    if (!this.largadaLiberada || this.contagemLargada > 0 || this.tempoAvisoVai > 0) {
+      this._desenharContagemLargada(ctx);
     }
   }
 
@@ -969,6 +1035,7 @@ export class MotorCubicJump {
     if (dano) return conjunto.dano;
     if (agachado) return conjunto.agachar;
     if (!noChao) return conjunto.pular;
+    if (this.contagemLargada > 0) return conjunto.correr1;
     return Math.floor(faseTempo * 10) % 2 === 0 ? conjunto.correr1 : conjunto.correr2;
   }
 
@@ -999,6 +1066,18 @@ export class MotorCubicJump {
       Math.round(larguraSombra),
       4
     );
+
+    // Linhas de velocidade atrás do cubo quando estiver no seu turno rápido de 5s!
+    if (this.modoMultiplayer && this.adversario && j.tempoRecuo <= 0 && this.contagemLargada <= 0) {
+      const turnoVel = obterTurnoVelocidade2P(
+        this.tempoFase,
+        this.slotJogador,
+        this._estaNaRetaFinal2P()
+      );
+      if (turnoVel.ativo && turnoVel.meuTurno) {
+        this._desenharLinhasVelocidade(ctx, xTela, j.y, j.altura, corInfo.corMarcador);
+      }
+    }
 
     // Desenho do sprite (quando agachado, sprite 16x16 já tem o corpo achatado na parte de baixo!)
     const desenharH = j.agachado ? FISICA.ALTURA_EM_PE : j.altura;
@@ -1034,7 +1113,15 @@ export class MotorCubicJump {
     const altura = adv.agachado ? FISICA.ALTURA_AGACHADA : FISICA.ALTURA_EM_PE;
 
     // Usa as MESMAS coordenadas do mundo (chão e obstáculos) que o jogador local!
-    const xTela = Math.round(adv.xMundo - cameraX);
+    // No 2P online, quando os dois estão empatados, desloca suavemente o adversário
+    // um pouco para trás para cada jogador sempre ver o próprio personagem na frente.
+    let xMundoDesenho = adv.xMundo;
+    if (!this.bot) {
+      xMundoDesenho += this._calcularDeslocamentoVisualEmpate2P(
+        adv.xMundo - this.jogador.xMundo
+      );
+    }
+    const xTela = Math.round(xMundoDesenho - cameraX);
     const corInfo = obterCorPorId(adv.corId);
 
     // Se o adversário estiver fora da tela, mostramos uma setinha na borda!
@@ -1077,6 +1164,18 @@ export class MotorCubicJump {
       Math.round(larguraSombra),
       4
     );
+
+    // Linhas de velocidade atrás do adversário quando for o turno rápido dele!
+    if (this.contagemLargada <= 0) {
+      const turnoVelAdv = obterTurnoVelocidade2P(
+        this.tempoFase,
+        this.slotJogador,
+        this._estaNaRetaFinal2P()
+      );
+      if (turnoVelAdv.ativo && !turnoVelAdv.meuTurno && !adv.recuo) {
+        this._desenharLinhasVelocidade(ctx, xTela, yTela, altura, corInfo.corMarcador);
+      }
+    }
 
     // Levemente mais suave para destacar que este é o adversário (sempre atrás de você!)
     ctx.globalAlpha = 0.82;
@@ -1179,5 +1278,150 @@ export class MotorCubicJump {
     ctx.fillRect(barraX + barraW + 6, barraY - 3, 4, 18);
     ctx.fillStyle = "#F0B917";
     ctx.fillRect(barraX + barraW + 10, barraY - 3, 10, 8);
+
+    // Indicador do turno de velocidade alternado (ou aviso de Reta Final justa!) no modo 2P
+    if (this.modoMultiplayer && this.adversario && this.contagemLargada <= 0) {
+      const emRetaFinal = this._estaNaRetaFinal2P();
+      const turnoVel = obterTurnoVelocidade2P(this.tempoFase, this.slotJogador, emRetaFinal);
+
+      let textoTurno;
+      let corDestaque;
+      if (emRetaFinal) {
+        textoTurno = "RETA FINAL! VELOCIDADE IGUAL";
+        corDestaque = "#F0B917";
+      } else {
+        const nomeRapido = turnoVel.meuTurno
+          ? this.apelido || "VOCÊ"
+          : this.adversario.apelido || "2P";
+        corDestaque = turnoVel.meuTurno
+          ? corMeu
+          : obterCorPorId(this.adversario.corId).corMarcador;
+        textoTurno = `>> ${nomeRapido.toUpperCase()} +VEL (${turnoVel.segundosRestantes}s)`;
+      }
+
+      ctx.font = "bold 11px 'Courier New', monospace";
+      const larguraTexto = ctx.measureText(textoTurno).width;
+      const w = Math.round(larguraTexto + 16);
+      const h = 18;
+      const x = Math.round(TELA.LARGURA / 2 - w / 2);
+      const y = barraY + barraH + 10;
+
+      ctx.fillStyle = "rgba(18, 22, 34, 0.80)";
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = corDestaque;
+      ctx.fillRect(x, y + h - 2, w, 2);
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.textAlign = "center";
+      ctx.fillText(textoTurno, Math.round(TELA.LARGURA / 2), y + h - 5);
+    }
+  }
+
+  _desenharContagemLargada(ctx) {
+    const ehVai = this.contagemLargada <= 0;
+    const numero = ehVai
+      ? 0
+      : Math.min(
+          FISICA.PASSOS_LARGADA,
+          Math.max(1, Math.ceil(this.contagemLargada / FISICA.DURACAO_PASSO_LARGADA))
+        );
+
+    const cores = {
+      3: "#D93829", // Vermelho Bauhaus
+      2: "#F0B917", // Amarelo Bauhaus
+      1: "#1D5EA8", // Azul Bauhaus
+      0: "#3E9B4F", // Verde Bauhaus (VAI!)
+    };
+    const texto = ehVai ? "VAI!" : String(numero);
+    const cor = cores[numero] || "#F0B917";
+
+    // Pequeno pulso ao trocar de número + fade suave no "VAI!"
+    let alfa = 1;
+    let escala = 1;
+    if (ehVai) {
+      const frac = this.tempoAvisoVai / FISICA.DURACAO_AVISO_VAI;
+      alfa = Math.min(1, frac * 1.6);
+      escala = 1 + (1 - frac) * 0.14;
+    } else {
+      const restanteNoPasso =
+        this.contagemLargada - (numero - 1) * FISICA.DURACAO_PASSO_LARGADA;
+      const progressoPasso = Math.max(
+        0,
+        Math.min(1, 1 - restanteNoPasso / FISICA.DURACAO_PASSO_LARGADA)
+      );
+      escala = 1 + Math.max(0, 1 - progressoPasso * 3) * 0.18;
+    }
+
+    const cx = Math.round(TELA.LARGURA / 2);
+    const cy = 192;
+
+    ctx.save();
+    ctx.globalAlpha = alfa;
+    ctx.translate(cx, cy);
+    ctx.scale(escala, escala);
+
+    const w = ehVai ? 176 : 112;
+    const h = 88;
+    const x = Math.round(-w / 2);
+    const y = Math.round(-h / 2);
+
+    // Sombra pixel art + moldura Bauhaus
+    ctx.fillStyle = "rgba(17, 19, 26, 0.88)";
+    ctx.fillRect(x + 6, y + 6, w, h);
+    ctx.fillStyle = cor;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = "#11131A";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x, y, w, h);
+
+    // Texto principal centralizado
+    ctx.font = "bold 52px 'Courier New', monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#11131A";
+    ctx.fillText(texto, 3, 4);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillText(texto, 0, 1);
+
+    // Subtítulo pequeno acima durante 3, 2, 1
+    if (!ehVai) {
+      const rotulo = "PREPARE-SE!";
+      ctx.font = "bold 13px 'Courier New', monospace";
+      const rw = 128;
+      const rh = 22;
+      ctx.fillStyle = "rgba(17, 19, 26, 0.88)";
+      ctx.fillRect(Math.round(-rw / 2), y - rh - 8, rw, rh);
+      ctx.fillStyle = "#F5EFE0";
+      ctx.fillText(rotulo, 0, y - rh / 2 - 7);
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * No 2P online, quando os jogadores estão empatados (diferencaX perto de 0),
+   * afasta suavemente o desenho do adversário para trás para não sobrepor no mesmo espaço
+   * e cada jogador enxergar o próprio personagem na frente.
+   */
+  _calcularDeslocamentoVisualEmpate2P(diferencaX) {
+    const alcance = FISICA.ALCANCE_VISUAL_EMPATE_2P;
+    const distAbs = Math.abs(diferencaX);
+    if (distAbs >= alcance) return 0;
+    const fator = 0.5 * (1 + Math.cos((Math.PI * distAbs) / alcance));
+    return -FISICA.FOLGA_VISUAL_EMPATE_2P * fator;
+  }
+
+  _desenharLinhasVelocidade(ctx, xCubo, yCubo, alturaCubo, cor) {
+    const pulso = Math.floor(this.tempoFase * 18) % 3;
+    ctx.save();
+    ctx.fillStyle = cor;
+    ctx.globalAlpha = 0.7;
+    for (let i = 0; i < 3; i++) {
+      const comp = 10 + ((i + pulso) % 3) * 6;
+      const lx = Math.round(xCubo - comp - 6 - ((i * 5 + pulso * 3) % 8));
+      const ly = Math.round(yCubo + 6 + i * Math.max(7, Math.floor((alturaCubo - 12) / 2)));
+      ctx.fillRect(lx, ly, comp, 3);
+    }
+    ctx.restore();
   }
 }

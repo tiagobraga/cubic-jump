@@ -149,6 +149,7 @@ async def testar_multiplayer():
     assert inicio2["tipo"] == "partida_encontrada"
     assert inicio1["semente"] == inicio2["semente"], "Sementes devem ser iguais!"
     assert isinstance(inicio1.get("inicioEm"), int) and inicio1["inicioEm"] == inicio2["inicioEm"], "Largada sincronizada!"
+    assert {inicio1.get("slot"), inicio2.get("slot")} == {0, 1}, "Slots 2P devem ser 0 e 1!"
     assert inicio1["adversario"]["apelido"] == "Amigo"
     assert inicio2["adversario"]["apelido"] == "Daniel"
 

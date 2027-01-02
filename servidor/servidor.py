@@ -224,6 +224,7 @@ class GerenciadorMultiplayer:
                 {
                     "tipo": tipo_evento,
                     "codigo": sala.codigo,
+                    "slot": idx,
                     "fase": sala.fase_atual,
                     "semente": sala.semente,
                     "tServidor": t_servidor,

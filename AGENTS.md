@@ -28,14 +28,17 @@ Este arquivo resume tudo o que uma IA ou desenvolvedor precisa saber ao abrir o 
    - **Game Over (1P):** ao clicar em Recomeçar, volta à **Fase 1** mantendo moedas e cor atual.
    - **Sessão (`sessionStorage`):** mantém progresso em pausas, mas zera ao **fechar o navegador** ou após **24 horas**.
 5. **10 Fases & Telas:**
-   - 10 fases (~26–38s cada), velocidade crescente e clima/paleta Bauhaus dinâmico por fase.
+   - 10 fases (~26–38s cada), velocidade crescente e clima/paleta Bauhaus dinâmico por fase, com contagem regressiva `3, 2, 1, VAI!` antes da largada.
    - Tela comemorativa entre cada fase (pausada até clicar); tela final especial após a Fase 10 com **todas as 4 personagens** parabenizando.
 6. **Multiplayer Online (2 Jogadores — WebSocket `/ws/cubic-jump`):**
    - Modos: **Sozinho (1P)**, **Online Aleatório (sorteio)**, **2P contra Bot (`RoboCubo`)** (acessível no menu inicial e também na tela de espera online) e **Sala Privada** (por link `?sala=CODIGO` ou digitando o código da sala no menu inicial).
    - Apelido opcional (até **10 caracteres**, pode ficar em branco).
-   - Mesmo mapa determinístico por `semente`; adversário corre no mesmo chão e escala do jogador local, sempre desenhado atrás do jogador local, ambos com linha marcadora colorida abaixo.
+   - Mesmo mapa determinístico por `semente`; adversário corre no mesmo chão e escala do jogador local, sempre desenhado atrás do jogador local, ambos com linha marcadora colorida abaixo (com leve separação visual quando empatados no 2P online).
    - Moedas e corações (vidas) são **compartilhados** na partida 2P: quem pegar primeiro fica com o item e ele some imediatamente para o adversário.
-   - **Competitividade (turbo de alcance 2P):** enquanto um jogador estiver atrás do adversário (online ou contra Bot), sua velocidade aumenta progressivamente (`+8%` até `+22%`) até alcançá-lo.
+   - **Competitividade 2P:**
+     - **Variação de velocidade de 5 em 5 segundos:** alterna entre os dois jogadores quem recebe `+6%` de velocidade, desligando automaticamente nos últimos **10% da fase** (*Reta Final* justa).
+     - **Turbo de alcance 2P:** quando um jogador fica muito atrás do adversário (online ou contra Bot), sua velocidade aumenta progressivamente (`+8%` até `+22%`) até alcançá-lo.
+     - **Bot (`RoboCubo`):** mantém distância um pouco atrás quando empatados (sem ficar grudado), e em caso de empate na linha de chegada a vitória é do jogador.
    - Quem chega primeiro ganha `1` ponto; se um jogador perder as 3 vidas na fase, o adversário vence a fase imediatamente e ganha o ponto.
    - Ambos avançam juntos entre fases, com aviso visual quando o adversário já está pronto esperando.
 7. **Telemetria (Matomo):**

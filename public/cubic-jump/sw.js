@@ -3,7 +3,7 @@
  * Guarda em cache os arquivos estáticos principais para abrir rapidinho!
  */
 
-const CACHE_NOME = "cubic-jump-v3";
+const CACHE_NOME = "cubic-jump-v4";
 const ARQUIVOS_BASE = [
   "/cubic-jump/",
   "/cubic-jump/index.html",

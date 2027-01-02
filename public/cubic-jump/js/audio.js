@@ -60,6 +60,15 @@ export class Audio8Bit {
     osc.stop(inicio + duracao + 0.02);
   }
 
+  tocarContagem(ehVai = false) {
+    if (ehVai) {
+      this._tocarNota(880, 0.14, "square", 0.11, 0); // A5
+      this._tocarNota(1174.66, 0.22, "square", 0.11, 0.06); // D6
+    } else {
+      this._tocarNota(440, 0.09, "square", 0.09, 0); // A4
+    }
+  }
+
   tocarPulo() {
     this._tocarNota(260, 0.14, "square", 0.09, 0, 620);
   }
